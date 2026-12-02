@@ -1,10 +1,22 @@
 import { useSyncExternalStore } from 'react';
+import type { CloudStatus } from './cloud';
 import { isItem, type Item } from './logic';
+
+export type CloudSnapshot = {
+  status: CloudStatus;
+  detail: string;
+  configured: boolean;
+  workspaceId: string;
+};
 
 const KEY = 'pulso.v1';
 
 let memory: Item[] | null = null;
+let silent = false;
+let onLocalWrite: ((items: Item[]) => void) | null = null;
 const listeners = new Set<() => void>();
+let cloud: CloudSnapshot = { status: 'local', detail: '', configured: false, workspaceId: '' };
+const cloudListeners = new Set<() => void>();
 
 function load(): Item[] {
   try {
@@ -18,9 +30,18 @@ function load(): Item[] {
   }
 }
 
-function read(): Item[] {
+export function readItems(): Item[] {
   if (!memory) memory = load();
   return memory;
+}
+
+export function setLocalWriteHook(hook: (items: Item[]) => void) {
+  onLocalWrite = hook;
+}
+
+export function setCloudSnapshot(next: CloudSnapshot) {
+  cloud = next;
+  cloudListeners.forEach((listener) => listener());
 }
 
 function write(next: Item[]) {
@@ -31,6 +52,13 @@ function write(next: Item[]) {
     // Private mode keeps the day in memory for this tab.
   }
   listeners.forEach((listener) => listener());
+  if (!silent) onLocalWrite?.(next);
+}
+
+export function replaceItems(next: Item[]) {
+  silent = true;
+  write(next);
+  silent = false;
 }
 
 export function useItems(): [Item[], (updater: Item[] | ((prev: Item[]) => Item[])) => void] {
@@ -39,14 +67,25 @@ export function useItems(): [Item[], (updater: Item[] | ((prev: Item[]) => Item[
       listeners.add(callback);
       return () => listeners.delete(callback);
     },
-    read,
-    read,
+    readItems,
+    readItems,
   );
 
   const update = (updater: Item[] | ((prev: Item[]) => Item[])) => {
-    const previous = read();
+    const previous = readItems();
     write(typeof updater === 'function' ? updater(previous) : updater);
   };
 
   return [items, update];
+}
+
+export function useCloud(): CloudSnapshot {
+  return useSyncExternalStore(
+    (callback) => {
+      cloudListeners.add(callback);
+      return () => cloudListeners.delete(callback);
+    },
+    () => cloud,
+    () => cloud,
+  );
 }

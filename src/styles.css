@@ -281,6 +281,7 @@ button.row {
   text-align: left;
 }
 .nav button.active { color: var(--accent); background: var(--accent-soft); font-weight: 700; }
+.nav-cloud { margin-top: auto; }
 .badge {
   margin-left: auto;
   min-width: 16px;

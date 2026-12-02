@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   AREAS,
   addDays,
@@ -28,7 +28,9 @@ import {
   type Item,
   type ItemKind,
 } from './logic';
-import { useItems } from './store';
+import { FIRESTORE_RULES, readFirebaseConfig } from './cloud';
+import { joinWorkspace, saveFirebaseConfig } from './firebaseLink';
+import { useCloud, useItems } from './store';
 
 type View = 'hoy' | 'ideas' | 'agenda' | 'orden' | 'papelera';
 
@@ -52,6 +54,8 @@ export default function App() {
   });
   const [agendaDate, setAgendaDate] = useState(today);
   const fileRef = useRef<HTMLInputElement>(null);
+  const cloud = useCloud();
+  const [cloudOpen, setCloudOpen] = useState(false);
 
   const board = useMemo(() => todayBoard(items, today), [items, today]);
   const ideas = useMemo(() => openIdeas(items), [items]);
@@ -120,6 +124,9 @@ export default function App() {
             {id === 'papelera' && trash.length > 0 ? <span className="badge">{trash.length}</span> : null}
           </button>
         ))}
+        <button className="nav-cloud" onClick={() => setCloudOpen(true)}>
+          {cloud.status === 'live' ? 'En Firebase' : 'Nube'}
+        </button>
       </nav>
       <main className="app">
         <div className="shell">
@@ -196,6 +203,7 @@ export default function App() {
         </div>
       </main>
       <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(event) => void onImport(event.target.files?.[0])} />
+      {cloudOpen ? <CloudSheet cloud={cloud} onClose={() => setCloudOpen(false)} /> : null}
       {selected ? (
         <Sheet
           item={selected}
@@ -533,6 +541,98 @@ function Sheet({
           <button className="danger" onClick={onTrash} type="button">Mandar a la papelera</button>
           <button className="ghost" onClick={onClose} type="button">Cerrar</button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function CloudSheet({
+  cloud,
+  onClose,
+}: {
+  cloud: ReturnType<typeof useCloud>;
+  onClose: () => void;
+}) {
+  const [apiKey, setApiKey] = useState('');
+  const [authDomain, setAuthDomain] = useState('');
+  const [projectId, setProjectId] = useState('');
+  const [appId, setAppId] = useState('');
+  const [code, setCode] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const connect = (event: FormEvent) => {
+    event.preventDefault();
+    const config = readFirebaseConfig({ apiKey, authDomain, projectId, appId });
+    if (!config) {
+      setNotice('Faltan datos del proyecto de Firebase.');
+      return;
+    }
+    saveFirebaseConfig(config);
+    setNotice('Configuración guardada en este equipo.');
+  };
+
+  const join = (event: FormEvent) => {
+    event.preventDefault();
+    if (!joinWorkspace(code)) {
+      setNotice('Ese código no es de Pulso.');
+      return;
+    }
+    setNotice('Este equipo ya usa esa lista.');
+    setCode('');
+  };
+
+  const copy = async (value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setNotice('Copiado.');
+    } catch {
+      setNotice(value);
+    }
+  };
+
+  return (
+    <div className="backdrop" onClick={onClose}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="cloud-title" onClick={(event) => event.stopPropagation()}>
+        <h2 id="cloud-title">Firebase</h2>
+        <p className="lede">{cloud.detail || 'La lista puede vivir en Firebase y verse igual en el celular y en la computadora.'}</p>
+        {cloud.workspaceId ? (
+          <>
+            <label htmlFor="workspace">Código de esta lista</label>
+            <input id="workspace" readOnly value={cloud.workspaceId} />
+            <div className="actions">
+              <button className="primary" type="button" onClick={() => void copy(cloud.workspaceId)}>Copiar código</button>
+            </div>
+            <form onSubmit={join}>
+              <label htmlFor="join">Unir este equipo a otro código</label>
+              <input id="join" value={code} onChange={(event) => setCode(event.target.value)} placeholder="Pega el código del otro equipo" autoComplete="off" />
+              <div className="actions">
+                <button className="ghost" type="submit">Unir</button>
+              </div>
+            </form>
+          </>
+        ) : null}
+        {cloud.status === 'local' || cloud.status === 'error' ? (
+          <form onSubmit={connect}>
+            <label htmlFor="apiKey">apiKey</label>
+            <input id="apiKey" value={apiKey} onChange={(event) => setApiKey(event.target.value)} autoComplete="off" />
+            <label htmlFor="authDomain">authDomain</label>
+            <input id="authDomain" value={authDomain} onChange={(event) => setAuthDomain(event.target.value)} autoComplete="off" />
+            <label htmlFor="projectId">projectId</label>
+            <input id="projectId" value={projectId} onChange={(event) => setProjectId(event.target.value)} autoComplete="off" />
+            <label htmlFor="appId">appId</label>
+            <input id="appId" value={appId} onChange={(event) => setAppId(event.target.value)} autoComplete="off" />
+            <div className="actions">
+              <button className="primary" type="submit">Conectar Firebase</button>
+            </div>
+          </form>
+        ) : null}
+        <label htmlFor="rules">Reglas de Firestore</label>
+        <textarea id="rules" readOnly value={FIRESTORE_RULES} />
+        <div className="actions">
+          <button className="ghost" type="button" onClick={() => void copy(FIRESTORE_RULES)}>Copiar reglas</button>
+          <button className="ghost" type="button" onClick={onClose}>Cerrar</button>
+        </div>
+        {notice ? <p className="lede">{notice}</p> : null}
       </div>
     </div>
   );
