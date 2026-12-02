@@ -1,0 +1,19 @@
+{
+  "name": "Pulso",
+  "short_name": "Pulso",
+  "description": "Agenda, tareas y lluvia de ideas para el día del emprendedor.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#12110f",
+  "theme_color": "#12110f",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

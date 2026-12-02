@@ -1,0 +1,544 @@
+import { useMemo, useRef, useState } from 'react';
+import {
+  AREAS,
+  addDays,
+  areaCounts,
+  areaLabel,
+  createItem,
+  dateKey,
+  datesWithTasks,
+  demoteToIdea,
+  dueLabel,
+  emptyTrash,
+  itemsInArea,
+  mergeItems,
+  monthCells,
+  openIdeas,
+  openTaskCount,
+  parseImport,
+  promoteIdea,
+  purgeItem,
+  restoreItem,
+  softDelete,
+  tasksOnDate,
+  todayBoard,
+  trashItems,
+  updateItem,
+  type AreaId,
+  type Item,
+  type ItemKind,
+} from './logic';
+import { useItems } from './store';
+
+type View = 'hoy' | 'ideas' | 'agenda' | 'orden' | 'papelera';
+
+const VIEW_LABEL: Record<View, string> = {
+  hoy: 'Tareas',
+  ideas: 'Ideas',
+  agenda: 'Agenda',
+  orden: 'Orden',
+  papelera: 'Papelera',
+};
+
+export default function App() {
+  const [items, setItems] = useItems();
+  const [view, setView] = useState<View>('hoy');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [area, setArea] = useState<AreaId | 'none'>('ventas');
+  const today = dateKey();
+  const [cursor, setCursor] = useState(() => {
+    const now = new Date();
+    return { year: now.getFullYear(), month: now.getMonth() };
+  });
+  const [agendaDate, setAgendaDate] = useState(today);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const board = useMemo(() => todayBoard(items, today), [items, today]);
+  const ideas = useMemo(() => openIdeas(items), [items]);
+  const trash = useMemo(() => trashItems(items), [items]);
+  const counts = useMemo(() => areaCounts(items), [items]);
+  const marked = useMemo(() => datesWithTasks(items), [items]);
+  const selected = items.find((item) => item.id === selectedId) ?? null;
+  const openToday = openTaskCount(items, today);
+
+  const go = (next: View) => {
+    setView(next);
+    setSelectedId(null);
+  };
+
+  const add = (title: string) => {
+    const kind: ItemKind = view === 'ideas' ? 'idea' : 'task';
+    const due = view === 'hoy' ? today : view === 'agenda' ? agendaDate : null;
+    const areaId = view === 'orden' && area !== 'none' ? area : null;
+    const item = createItem({ title, kind, due, areaId });
+    if (!item) return;
+    setItems((prev) => [item, ...prev]);
+  };
+
+  const download = () => {
+    const blob = new Blob([JSON.stringify({ items }, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `pulso-${today}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const onImport = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const parsed: unknown = JSON.parse(await file.text());
+      const incoming = parseImport(parsed);
+      if (incoming.length === 0) return;
+      setItems((prev) => mergeItems(prev, incoming));
+    } catch {
+      // A bad file leaves the day untouched.
+    } finally {
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
+
+  return (
+    <>
+      <nav className="nav" aria-label="Módulos">
+        <div className="brand">
+          <span className="mark" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 18 18">
+              <circle cx="9" cy="9" r="3" fill="#10241a" />
+              <circle cx="9" cy="9" r="6.5" fill="none" stroke="#10241a" strokeWidth="1.4" />
+            </svg>
+          </span>
+          <strong>Pulso</strong>
+        </div>
+        <p className="side-label">Módulos</p>
+        {(Object.keys(VIEW_LABEL) as View[]).map((id) => (
+          <button key={id} className={view === id ? 'active' : ''} onClick={() => go(id)} aria-current={view === id ? 'page' : undefined}>
+            {VIEW_LABEL[id]}
+            {id === 'hoy' && openToday > 0 ? <span className="badge">{openToday}</span> : null}
+            {id === 'ideas' && ideas.length > 0 ? <span className="badge">{ideas.length}</span> : null}
+            {id === 'papelera' && trash.length > 0 ? <span className="badge">{trash.length}</span> : null}
+          </button>
+        ))}
+      </nav>
+      <main className="app">
+        <div className="shell">
+          <header className="top">
+            <div>
+              <h1>{VIEW_LABEL[view]}</h1>
+              <p>
+                {view === 'hoy'
+                  ? longDate(today)
+                  : view === 'ideas'
+                    ? 'Lluvia de ideas'
+                    : view === 'agenda'
+                      ? 'Días del mes'
+                      : view === 'orden'
+                        ? 'Por área del negocio'
+                        : 'Lo que se puede rescatar'}
+              </p>
+            </div>
+          </header>
+
+          {view !== 'papelera' ? (
+            <Capture
+              placeholder={
+                view === 'ideas'
+                  ? 'Suelta una idea y sigue'
+                  : view === 'agenda'
+                    ? agendaDate === today
+                      ? 'Tarea para hoy'
+                      : agendaDate === addDays(today, 1)
+                        ? 'Tarea para mañana'
+                        : `Tarea para el ${dueLabel(agendaDate, today) ?? agendaDate}`
+                    : 'La siguiente acción'
+              }
+              onAdd={add}
+            />
+          ) : null}
+
+          {view === 'hoy' ? <Today board={board} today={today} onOpen={setSelectedId} onToggle={(id) => setItems((prev) => updateItem(prev, id, { done: !prev.find((item) => item.id === id)?.done }))} /> : null}
+          {view === 'ideas' ? <Ideas items={ideas} onOpen={setSelectedId} onPromote={(id) => setItems((prev) => promoteIdea(prev, id))} onTrash={(id) => setItems((prev) => softDelete(prev, id))} /> : null}
+          {view === 'agenda' ? (
+            <Agenda
+              items={items}
+              today={today}
+              cursor={cursor}
+              selected={agendaDate}
+              marked={marked}
+              onCursor={setCursor}
+              onSelect={setAgendaDate}
+              onOpen={setSelectedId}
+              onToggle={(id) =>
+                setItems((prev) => updateItem(prev, id, { done: !prev.find((item) => item.id === id)?.done }))
+              }
+            />
+          ) : null}
+          {view === 'orden' ? (
+            <Orden
+              items={items}
+              area={area}
+              counts={counts}
+              onArea={setArea}
+              onOpen={setSelectedId}
+              onExport={download}
+              onImport={() => fileRef.current?.click()}
+            />
+          ) : null}
+          {view === 'papelera' ? (
+            <Papelera
+              items={trash}
+              onRestore={(id) => setItems((prev) => restoreItem(prev, id))}
+              onPurge={(id) => setItems((prev) => purgeItem(prev, id))}
+              onEmpty={() => setItems((prev) => emptyTrash(prev))}
+            />
+          ) : null}
+        </div>
+      </main>
+      <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(event) => void onImport(event.target.files?.[0])} />
+      {selected ? (
+        <Sheet
+          item={selected}
+          today={today}
+          onClose={() => setSelectedId(null)}
+          onChange={(patch) => setItems((prev) => updateItem(prev, selected.id, patch))}
+          onPromote={() => setItems((prev) => promoteIdea(prev, selected.id))}
+          onDemote={() => setItems((prev) => demoteToIdea(prev, selected.id))}
+          onTrash={() => {
+            setItems((prev) => softDelete(prev, selected.id));
+            setSelectedId(null);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function Capture({ placeholder, onAdd }: { placeholder: string; onAdd: (title: string) => void }) {
+  const [title, setTitle] = useState('');
+  return (
+    <form
+      className="capture"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onAdd(title);
+        setTitle('');
+      }}
+    >
+      <input
+        aria-label="Captura rápida"
+        placeholder={placeholder}
+        value={title}
+        onChange={(event) => setTitle(event.target.value)}
+      />
+      <button type="submit">Añadir</button>
+    </form>
+  );
+}
+
+function Today({
+  board,
+  today,
+  onOpen,
+  onToggle,
+}: {
+  board: ReturnType<typeof todayBoard>;
+  today: string;
+  onOpen: (id: string) => void;
+  onToggle: (id: string) => void;
+}) {
+  const empty = board.overdue.length + board.today.length + board.undated.length + board.done.length === 0;
+  if (empty) return <p className="empty">Nada pendiente. Captura la siguiente acción y el día queda en orden.</p>;
+  return (
+    <>
+      <Section title="Atrasadas" warn items={board.overdue} today={today} onOpen={onOpen} onToggle={onToggle} />
+      <Section title="Para hoy" items={board.today} today={today} onOpen={onOpen} onToggle={onToggle} />
+      <Section title="Sin fecha" items={board.undated} today={today} onOpen={onOpen} onToggle={onToggle} />
+      <Section title="Hechas hoy" items={board.done} today={today} onOpen={onOpen} onToggle={onToggle} />
+    </>
+  );
+}
+
+function Section({
+  title,
+  items,
+  today,
+  warn,
+  onOpen,
+  onToggle,
+}: {
+  title: string;
+  items: Item[];
+  today: string;
+  warn?: boolean;
+  onOpen: (id: string) => void;
+  onToggle: (id: string) => void;
+}) {
+  if (items.length === 0) return null;
+  return (
+    <section className={warn ? 'section warn' : 'section'}>
+      <h2>{title}</h2>
+      <div className="card list">
+        {items.map((item) => (
+          <TaskRow key={item.id} item={item} today={today} onOpen={onOpen} onToggle={onToggle} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function TaskRow({ item, today, onOpen, onToggle }: { item: Item; today: string; onOpen: (id: string) => void; onToggle: (id: string) => void }) {
+  const label = dueLabel(item.due, today);
+  return (
+    <div className={item.done ? 'row done' : 'row'}>
+      <button className="check" role="checkbox" aria-checked={item.done} aria-label={item.done ? `Reabrir ${item.title}` : `Hecha: ${item.title}`} onClick={() => onToggle(item.id)}>
+        {item.done ? '✓' : ''}
+      </button>
+      <button className="text" onClick={() => onOpen(item.id)}>
+        <strong>{item.title}</strong>
+        <span className="meta">
+          {label ? <span className={label === 'Atrasada' ? 'pill warn' : 'pill'}>{label}</span> : null}
+          <span>{areaLabel(item.areaId)}</span>
+        </span>
+      </button>
+    </div>
+  );
+}
+
+function Ideas({ items, onOpen, onPromote, onTrash }: { items: Item[]; onOpen: (id: string) => void; onPromote: (id: string) => void; onTrash: (id: string) => void }) {
+  if (items.length === 0) return <p className="empty">La lluvia cae aquí. Luego la vuelves tarea o la tiras a la papelera.</p>;
+  return (
+    <div className="card list">
+      {items.map((item) => (
+        <div className="row" key={item.id}>
+          <button className="text" onClick={() => onOpen(item.id)}>
+            <strong>{item.title}</strong>
+            <span className="meta">
+              <span className="pill idea">Idea</span>
+              <span>{areaLabel(item.areaId)}</span>
+            </span>
+          </button>
+          <button className="icon-btn hot" onClick={() => onPromote(item.id)}>Hacer tarea</button>
+          <button className="icon-btn" aria-label={`Mandar a la papelera: ${item.title}`} onClick={() => onTrash(item.id)}>✕</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Agenda({
+  items,
+  today,
+  cursor,
+  selected,
+  marked,
+  onCursor,
+  onSelect,
+  onOpen,
+  onToggle,
+}: {
+  items: Item[];
+  today: string;
+  cursor: { year: number; month: number };
+  selected: string;
+  marked: Set<string>;
+  onCursor: (next: { year: number; month: number }) => void;
+  onSelect: (date: string) => void;
+  onOpen: (id: string) => void;
+  onToggle: (id: string) => void;
+}) {
+  const cells = monthCells(cursor.year, cursor.month);
+  const dayItems = tasksOnDate(items, selected);
+  const title = new Intl.DateTimeFormat('es-MX', { month: 'long', year: 'numeric' }).format(new Date(cursor.year, cursor.month, 1));
+  const shift = (delta: number) => {
+    const date = new Date(cursor.year, cursor.month + delta, 1);
+    onCursor({ year: date.getFullYear(), month: date.getMonth() });
+  };
+  return (
+    <>
+      <div className="month-head">
+        <button className="icon-btn" aria-label="Mes anterior" onClick={() => shift(-1)}>‹</button>
+        <strong>{title}</strong>
+        <button className="icon-btn" aria-label="Mes siguiente" onClick={() => shift(1)}>›</button>
+      </div>
+      <div className="week" aria-hidden="true">
+        {['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do'].map((label) => (
+          <span className="weekday" key={label}>{label}</span>
+        ))}
+      </div>
+      <div className="week" role="grid" aria-label="Calendario">
+        {cells.map((date, index) => (
+          <button
+            key={date ?? `empty-${index}`}
+            className={['day', date === today ? 'today' : '', date === selected ? 'selected' : ''].filter(Boolean).join(' ')}
+            disabled={!date}
+            onClick={() => date && onSelect(date)}
+            aria-label={date ? `Día ${date}` : undefined}
+            aria-pressed={date === selected}
+          >
+            {date ? Number(date.slice(-2)) : ''}
+            {date && marked.has(date) ? <small /> : null}
+          </button>
+        ))}
+      </div>
+      <section className="section">
+        <h2>{selected === today ? 'Hoy' : selected === addDays(today, 1) ? 'Mañana' : selected}</h2>
+        {dayItems.length === 0 ? <p className="empty">Este día está libre.</p> : (
+          <div className="card list">
+            {dayItems.map((item) => (
+              <TaskRow key={item.id} item={item} today={today} onOpen={onOpen} onToggle={onToggle} />
+            ))}
+          </div>
+        )}
+      </section>
+    </>
+  );
+}
+
+function Orden({
+  items,
+  area,
+  counts,
+  onArea,
+  onOpen,
+  onExport,
+  onImport,
+}: {
+  items: Item[];
+  area: AreaId | 'none';
+  counts: ReturnType<typeof areaCounts>;
+  onArea: (area: AreaId | 'none') => void;
+  onOpen: (id: string) => void;
+  onExport: () => void;
+  onImport: () => void;
+}) {
+  const rows = itemsInArea(items, area);
+  const choices: Array<{ id: AreaId | 'none'; label: string }> = [...AREAS, { id: 'none', label: 'Sin área' }];
+  return (
+    <>
+      <div className="areas">
+        {choices.map((choice) => (
+          <button key={choice.id} className={area === choice.id ? 'area active' : 'area'} onClick={() => onArea(choice.id)} aria-pressed={area === choice.id}>
+            <strong>{choice.label}</strong>
+            <div className="count">{counts[choice.id]} abiertas</div>
+          </button>
+        ))}
+      </div>
+      <section className="section">
+        <h2>{areaLabel(area === 'none' ? null : area)}</h2>
+        {rows.length === 0 ? <p className="empty">Nada archivado en esta área.</p> : (
+          <div className="card list">
+            {rows.map((item) => (
+              <button className="row" key={item.id} onClick={() => onOpen(item.id)}>
+                <span className="text">
+                  <strong>{item.title}</strong>
+                  <span className="meta">
+                    <span className={item.kind === 'idea' ? 'pill idea' : 'pill'}>{item.kind === 'idea' ? 'Idea' : 'Tarea'}</span>
+                    {item.done ? <span>Hecha</span> : null}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+      <div className="file">
+        <button className="ghost" onClick={onExport}>Exportar copia</button>
+        <button className="ghost" onClick={onImport}>Traer copia</button>
+      </div>
+      <p className="lede">La copia viaja contigo a otro celular o navegador. En este equipo el día queda guardado aunque se cierre la pestaña.</p>
+    </>
+  );
+}
+
+function Papelera({
+  items,
+  onRestore,
+  onPurge,
+  onEmpty,
+}: {
+  items: Item[];
+  onRestore: (id: string) => void;
+  onPurge: (id: string) => void;
+  onEmpty: () => void;
+}) {
+  const [armed, setArmed] = useState(false);
+  if (items.length === 0) return <p className="empty">La papelera está vacía. Lo que tires se puede rescatar hasta que la vacíes.</p>;
+  return (
+    <>
+      <div className="actions">
+        {armed ? (
+          <button className="danger" onClick={onEmpty}>Sí, vaciar</button>
+        ) : (
+          <button className="ghost" onClick={() => setArmed(true)}>Vaciar papelera</button>
+        )}
+      </div>
+      <div className="card list">
+        {items.map((item) => (
+          <div className="row" key={item.id}>
+            <span className="text">
+              <strong>{item.title}</strong>
+              <span className="meta">
+                <span className="pill">{item.kind === 'idea' ? 'Idea' : 'Tarea'}</span>
+                <span>{areaLabel(item.areaId)}</span>
+              </span>
+            </span>
+            <button className="icon-btn hot" onClick={() => onRestore(item.id)}>Restaurar</button>
+            <button className="icon-btn" onClick={() => onPurge(item.id)} aria-label={`Borrar para siempre: ${item.title}`}>✕</button>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Sheet({
+  item,
+  today,
+  onClose,
+  onChange,
+  onPromote,
+  onDemote,
+  onTrash,
+}: {
+  item: Item;
+  today: string;
+  onClose: () => void;
+  onChange: (patch: Partial<Item>) => void;
+  onPromote: () => void;
+  onDemote: () => void;
+  onTrash: () => void;
+}) {
+  return (
+    <div className="backdrop" onClick={onClose}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" onClick={(event) => event.stopPropagation()}>
+        <h2 id="sheet-title">{item.kind === 'idea' ? 'Idea' : 'Tarea'}</h2>
+        <label htmlFor="title">Título</label>
+        <input id="title" value={item.title} onChange={(event) => onChange({ title: event.target.value })} />
+        <label htmlFor="note">Nota</label>
+        <textarea id="note" value={item.note} placeholder="Detalle, teléfono, monto" onChange={(event) => onChange({ note: event.target.value })} />
+        <label htmlFor="due">Día</label>
+        <input id="due" type="date" value={item.due ?? ''} onChange={(event) => onChange({ due: event.target.value || null })} />
+        <p className="meta">{dueLabel(item.due, today) ?? 'Sin día'}</p>
+        <label>Área</label>
+        <div className="chips">
+          {AREAS.map((choice) => (
+            <button key={choice.id} className={item.areaId === choice.id ? 'chip on' : 'chip'} onClick={() => onChange({ areaId: item.areaId === choice.id ? null : choice.id })} type="button">
+              {choice.label}
+            </button>
+          ))}
+        </div>
+        <div className="actions">
+          {item.kind === 'idea' ? <button className="primary" onClick={onPromote} type="button">Hacer tarea</button> : <button className="ghost" onClick={onDemote} type="button">Volver a ideas</button>}
+          <button className="danger" onClick={onTrash} type="button">Mandar a la papelera</button>
+          <button className="ghost" onClick={onClose} type="button">Cerrar</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function longDate(key: string): string {
+  const [year, month, day] = key.split('-').map(Number);
+  return new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(year, month - 1, day));
+}
