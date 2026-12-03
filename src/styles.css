@@ -5,10 +5,10 @@
   --ink: #f7f2ea;
   --muted: #9c958b;
   --card: #171a21;
-  --line: rgba(224, 196, 138, 0.18);
-  --accent: #e4c78f;
-  --accent-ink: #1b150c;
-  --accent-soft: rgba(228, 199, 143, 0.14);
+  --line: rgba(122, 162, 255, 0.22);
+  --accent: #7aa2ff;
+  --accent-ink: #0b1524;
+  --accent-soft: rgba(122, 162, 255, 0.16);
   --warn: #e7b1a4;
   --warn-soft: #3a2422;
   --idea: #d7c4a1;
@@ -28,7 +28,7 @@ html, body, #root { min-height: 100%; }
 body {
   margin: 0;
   background:
-    radial-gradient(900px 420px at 100% 0%, rgba(228, 199, 143, 0.09), transparent 55%),
+    radial-gradient(900px 420px at 100% 0%, rgba(122, 162, 255, 0.12), transparent 55%),
     var(--bg);
 }
 button, input, textarea { font: inherit; color: inherit; }
@@ -273,7 +273,7 @@ button { cursor: pointer; }
   background: #3a342c;
 }
 .activity.on { background: linear-gradient(90deg, var(--accent-soft), transparent 80%); }
-.activity.on .tick { background: var(--accent); box-shadow: 0 0 0 4px rgba(228, 199, 143, 0.16); }
+.activity.on .tick { background: var(--accent); box-shadow: 0 0 0 4px rgba(122, 162, 255, 0.2); }
 .activity strong.done, .activity-space h2.done { text-decoration: line-through; color: var(--muted); }
 .activity-space {
   background: linear-gradient(180deg, #1c2028, #14171e 28%);
@@ -354,7 +354,7 @@ button { cursor: pointer; }
 }
 .pill.warn { background: var(--warn-soft); color: var(--warn); }
 .pill.idea { background: var(--idea-soft); color: var(--idea); }
-.pill.mark-importante, .chip.mark-importante { background: #2c2618; color: #e0c48a; }
+.pill.mark-importante, .chip.mark-importante { background: #152033; color: #b9d0ff; }
 .pill.mark-urgente, .chip.mark-urgente { background: #3a2422; color: #e7b1a4; }
 .pill.mark-espera, .chip.mark-espera { background: #1d2430; color: #c5d0de; }
 .compose { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
