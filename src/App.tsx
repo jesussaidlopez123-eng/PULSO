@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { deleteActivityImage, loadActivityImage, saveActivityImage } from './images';
 import { MARKS, addCheck, checkSummary, markLabel, removeCheck, toggleCheck, type CheckItem, type MarkId } from './marks';
 import {
   AREAS,
@@ -275,15 +276,135 @@ function Today({
   onToggle: (id: string) => void;
   onPatch: (id: string, patch: Partial<Item>) => void;
 }) {
-  const empty = board.overdue.length + board.today.length + board.undated.length + board.done.length === 0;
-  if (empty) return <p className="empty">Nada pendiente. Captura la siguiente acción y el día queda en orden.</p>;
+  const groups = [
+    { title: 'Atrasadas', items: board.overdue, warn: true },
+    { title: 'Hoy', items: board.today, warn: false },
+    { title: 'Sin fecha', items: board.undated, warn: false },
+    { title: 'Hechas', items: board.done, warn: false },
+  ];
+  const all = groups.flatMap((group) => group.items);
+  const [activeId, setActiveId] = useState<string | null>(all[0]?.id ?? null);
+  const active = all.find((item) => item.id === activeId) ?? all[0] ?? null;
+  if (all.length === 0) return <p className="empty">Nada pendiente. Captura la siguiente acción y el día queda en orden.</p>;
   return (
-    <>
-      <Section title="Atrasadas" warn items={board.overdue} today={today} onOpen={onOpen} onToggle={onToggle} onPatch={onPatch} />
-      <Section title="Para hoy" items={board.today} today={today} onOpen={onOpen} onToggle={onToggle} onPatch={onPatch} />
-      <Section title="Sin fecha" items={board.undated} today={today} onOpen={onOpen} onToggle={onToggle} onPatch={onPatch} />
-      <Section title="Hechas hoy" items={board.done} today={today} onOpen={onOpen} onToggle={onToggle} onPatch={onPatch} />
-    </>
+    <div className="day-board">
+      <div className="day-list" aria-label="Actividades del día">
+        {groups.map((group) => group.items.length === 0 ? null : (
+          <section key={group.title} className={group.warn ? 'section warn' : 'section'}>
+            <h2>{group.title}</h2>
+            <div className="card list">
+              {group.items.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={item.id === active?.id ? 'activity on' : 'activity'}
+                  onClick={() => setActiveId(item.id)}
+                >
+                  <strong className={item.done ? 'done' : ''}>{item.title}</strong>
+                  <span className="meta">
+                    {markLabel(item.mark) ? <span className={`pill mark-${item.mark}`}>{markLabel(item.mark)}</span> : null}
+                    {checkSummary(item.checks) ? <span className="pill">{checkSummary(item.checks)}</span> : null}
+                    {(item.images?.length ?? 0) > 0 ? <span className="pill">{item.images?.length} img</span> : null}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+      {active ? <ActivitySpace item={active} today={today} onOpen={onOpen} onToggle={onToggle} onPatch={onPatch} /> : null}
+    </div>
+  );
+}
+
+function ActivitySpace({
+  item,
+  today,
+  onOpen,
+  onToggle,
+  onPatch,
+}: {
+  item: Item;
+  today: string;
+  onOpen: (id: string) => void;
+  onToggle: (id: string) => void;
+  onPatch: (id: string, patch: Partial<Item>) => void;
+}) {
+  const [photos, setPhotos] = useState<Array<{ id: string; name: string; src: string }>>([]);
+  useEffect(() => {
+    let cancel = false;
+    void Promise.all((item.images ?? []).map(async (image) => ({ ...image, src: (await loadActivityImage(image.id)) ?? '' }))).then((loaded) => {
+      if (!cancel) setPhotos(loaded.filter((image) => image.src));
+    });
+    return () => {
+      cancel = true;
+    };
+  }, [item.images]);
+
+  const addImages = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const saved = [];
+    for (const file of files) {
+      if (!file.type.startsWith('image/')) continue;
+      saved.push(await saveActivityImage(file));
+    }
+    if (saved.length === 0) return;
+    onPatch(item.id, { images: [...(item.images ?? []), ...saved] });
+  };
+
+  const removeImage = async (id: string) => {
+    await deleteActivityImage(id);
+    onPatch(item.id, { images: (item.images ?? []).filter((image) => image.id !== id) });
+  };
+
+  return (
+    <article className="activity-space" aria-label={`Espacio de ${item.title}`}>
+      <header>
+        <button className="check" type="button" role="checkbox" aria-checked={item.done} aria-label={item.done ? `Reabrir ${item.title}` : `Hecha: ${item.title}`} onClick={() => onToggle(item.id)}>
+          {item.done ? '✓' : ''}
+        </button>
+        <div>
+          <h2 className={item.done ? 'done' : ''}>{item.title}</h2>
+          <p>{dueLabel(item.due, today) ?? 'Sin día'} · {areaLabel(item.areaId)}</p>
+        </div>
+        <button type="button" className="ghost" onClick={() => onOpen(item.id)}>Marcas</button>
+      </header>
+      <label htmlFor="activity-info">Información</label>
+      <textarea id="activity-info" value={item.info ?? ''} placeholder="Datos, teléfono, monto, lugar" onChange={(event) => onPatch(item.id, { info: event.target.value })} />
+      <label htmlFor="activity-note">Notas</label>
+      <textarea id="activity-note" value={item.note} placeholder="Lo que no se te puede olvidar" onChange={(event) => onPatch(item.id, { note: event.target.value })} />
+      {item.checks && item.checks.length > 0 ? (
+        <ul className="checks">
+          {item.checks.map((check) => (
+            <li key={check.id}>
+              <label>
+                <input type="checkbox" checked={check.done} onChange={() => onPatch(item.id, { checks: toggleCheck(item.checks ?? [], check.id) })} />
+                <span className={check.done ? 'done' : ''}>{check.text}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <div className="photos">
+        <div className="photos-head">
+          <span>Imágenes</span>
+          <label className="ghost file-btn">
+            Agregar imagen
+            <input id="activity-images" type="file" accept="image/*" multiple onChange={(event) => { void addImages(event.target.files); event.target.value = ''; }} />
+          </label>
+        </div>
+        {photos.length === 0 ? <p className="lede">Todavía no hay imágenes en esta actividad.</p> : (
+          <div className="photo-grid">
+            {photos.map((photo) => (
+              <figure key={photo.id}>
+                <img src={photo.src} alt={photo.name} />
+                <button type="button" onClick={() => void removeImage(photo.id)}>Quitar</button>
+              </figure>
+            ))}
+          </div>
+        )}
+      </div>
+    </article>
   );
 }
 

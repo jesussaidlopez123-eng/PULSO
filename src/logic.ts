@@ -24,9 +24,23 @@ export type Item = {
   deletedAt: number | null;
   mark?: MarkId | null;
   checks?: CheckItem[] | null;
+  info?: string;
+  images?: ImageRef[] | null;
 };
 
+export type ImageRef = { id: string; name: string };
+
 const AREA_IDS = new Set<string>(AREAS.map((area) => area.id));
+
+export function isImageRef(value: unknown): value is ImageRef {
+  if (!value || typeof value !== 'object') return false;
+  const row = value as Record<string, unknown>;
+  return typeof row.id === 'string' && row.id.length > 0 && typeof row.name === 'string';
+}
+
+function isImageList(value: unknown): value is ImageRef[] {
+  return Array.isArray(value) && value.every(isImageRef);
+}
 
 export function dateKey(date = new Date()): string {
   const year = date.getFullYear();
@@ -62,7 +76,9 @@ export function isItem(value: unknown): value is Item {
     typeof row.updatedAt === 'number' &&
     (row.deletedAt === null || typeof row.deletedAt === 'number') &&
     (row.mark === undefined || row.mark === null || isMark(row.mark)) &&
-    (row.checks === undefined || row.checks === null || isCheckList(row.checks))
+    (row.checks === undefined || row.checks === null || isCheckList(row.checks)) &&
+    (row.info === undefined || typeof row.info === 'string') &&
+    (row.images === undefined || row.images === null || isImageList(row.images))
   );
 }
 
@@ -96,6 +112,8 @@ export function createItem(input: {
     deletedAt: null,
     mark: input.mark ?? null,
     checks: input.checks ?? null,
+    info: '',
+    images: null,
   };
 }
 
