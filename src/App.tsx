@@ -28,6 +28,7 @@ import {
   type Item,
   type ItemKind,
 } from './logic';
+import { initialCalc, pressCalc, type CalcState } from './calc';
 import { FIRESTORE_RULES, readFirebaseConfig } from './cloud';
 import { joinWorkspace, saveFirebaseConfig } from './firebaseLink';
 import { useCloud, useItems } from './store';
@@ -145,6 +146,16 @@ export default function App() {
                         : 'Lo que se puede rescatar'}
               </p>
             </div>
+            <HeaderTools
+              today={today}
+              marked={marked}
+              onPickDay={(date) => {
+                const [year, month] = date.split('-').map(Number);
+                setCursor({ year, month: month - 1 });
+                setAgendaDate(date);
+                go('agenda');
+              }}
+            />
           </header>
 
           {view !== 'papelera' ? (
@@ -633,6 +644,108 @@ function CloudSheet({
           <button className="ghost" type="button" onClick={onClose}>Cerrar</button>
         </div>
         {notice ? <p className="lede">{notice}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+function HeaderTools({
+  today,
+  marked,
+  onPickDay,
+}: {
+  today: string;
+  marked: Set<string>;
+  onPickDay: (date: string) => void;
+}) {
+  const [calcOpen, setCalcOpen] = useState(false);
+  return (
+    <div className="header-side">
+      <div className="tools">
+        <Almanac today={today} marked={marked} onPickDay={onPickDay} />
+        <div className="tool">
+          <button className="tool-btn" type="button" aria-label="Calculadora" aria-expanded={calcOpen} onClick={() => setCalcOpen((open) => !open)}>
+            <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="4" y="3" width="16" height="18" rx="2" fill="none" stroke="currentColor" strokeWidth="1.7" />
+              <rect x="7" y="6" width="10" height="3" rx="0.6" fill="currentColor" />
+              <circle cx="8" cy="13" r="1" fill="currentColor" />
+              <circle cx="12" cy="13" r="1" fill="currentColor" />
+              <circle cx="16" cy="13" r="1" fill="currentColor" />
+              <circle cx="8" cy="17" r="1" fill="currentColor" />
+              <circle cx="12" cy="17" r="1" fill="currentColor" />
+              <circle cx="16" cy="17" r="1" fill="currentColor" />
+            </svg>
+          </button>
+        </div>
+      </div>
+      {calcOpen ? (
+        <div className="calc-row">
+          <Calculator />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function Almanac({
+  today,
+  marked,
+  onPickDay,
+}: {
+  today: string;
+  marked: Set<string>;
+  onPickDay: (date: string) => void;
+}) {
+  const now = new Date();
+  const [cursor, setCursor] = useState({ year: now.getFullYear(), month: now.getMonth() });
+  const cells = monthCells(cursor.year, cursor.month);
+  const title = new Intl.DateTimeFormat('es-MX', { month: 'long', year: 'numeric' }).format(new Date(cursor.year, cursor.month, 1));
+  const shift = (delta: number) => {
+    const date = new Date(cursor.year, cursor.month + delta, 1);
+    setCursor({ year: date.getFullYear(), month: date.getMonth() });
+  };
+  return (
+    <section className="almanac" aria-label="Almanaque">
+      <div className="almanac-head">
+        <button type="button" aria-label="Mes anterior" onClick={() => shift(-1)}>‹</button>
+        <strong>{title}</strong>
+        <button type="button" aria-label="Mes siguiente" onClick={() => shift(1)}>›</button>
+      </div>
+      <div className="week" aria-hidden="true">
+        {['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do'].map((label) => (
+          <span className="weekday" key={label}>{label}</span>
+        ))}
+      </div>
+      <div className="week">
+        {cells.map((date, index) => (
+          <button
+            key={date ?? `empty-${index}`}
+            type="button"
+            className={['day', date === today ? 'today' : '', date && marked.has(date) ? 'marked' : ''].filter(Boolean).join(' ')}
+            disabled={!date}
+            onClick={() => date && onPickDay(date)}
+          >
+            {date ? Number(date.slice(-2)) : ''}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Calculator() {
+  const [state, setState] = useState<CalcState>(initialCalc);
+  const press = (key: string) => setState((current) => pressCalc(current, key));
+  const keys = ['C', '←', '÷', '×', '7', '8', '9', '-', '4', '5', '6', '+', '1', '2', '3', '0', '.', '='];
+  return (
+    <div className="calc" role="dialog" aria-label="Calculadora">
+      <output>{state.display}</output>
+      <div className="calc-keys">
+        {keys.map((key) => (
+          <button key={key} type="button" className={key === '0' ? 'zero' : key === '=' ? 'equals' : ''} onClick={() => press(key)}>
+            {key}
+          </button>
+        ))}
       </div>
     </div>
   );

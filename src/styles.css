@@ -39,10 +39,87 @@ button { cursor: pointer; }
 .top {
   display: flex;
   justify-content: space-between;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 12px;
   margin-bottom: 18px;
 }
+.header-side { margin-left: auto; }
+.tools {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.calc-row { display: flex; justify-content: flex-end; margin-top: 8px; }
+.tool-btn {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+}
+.almanac {
+  width: 232px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 8px;
+}
+.almanac-head {
+  display: grid;
+  grid-template-columns: 28px 1fr 28px;
+  align-items: center;
+  margin-bottom: 4px;
+}
+.almanac-head button {
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  min-height: 28px;
+  border-radius: 8px;
+}
+.almanac-head strong {
+  text-align: center;
+  font-size: 13px;
+  font-weight: 650;
+}
+.almanac-head strong::first-letter { text-transform: uppercase; }
+.almanac .week { gap: 2px; }
+.almanac .weekday { font-size: 10px; padding-bottom: 2px; }
+.almanac .day { min-height: 26px; font-size: 12px; border-radius: 8px; }
+.almanac .day.marked { box-shadow: inset 0 -2px 0 var(--accent); }
+.calc {
+  width: 220px;
+  padding: 10px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+}
+.calc output {
+  display: block;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 22px;
+  padding: 6px 4px 10px;
+  overflow: hidden;
+}
+.calc-keys {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.calc-keys button {
+  min-height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--field);
+}
+.calc-keys .zero { grid-column: span 2; }
+.calc-keys .equals { background: var(--accent); color: var(--accent-ink); }
 
 .brand {
   display: flex;
@@ -348,6 +425,9 @@ button.row {
 @media (max-width: 879px) {
   .capture { flex-direction: column; }
   .capture button { width: 100%; }
+  .top { flex-wrap: wrap; }
+  .header-side, .tools { width: 100%; }
+  .almanac { width: min(232px, 100%); }
 }
 
 @media (min-width: 880px) {
