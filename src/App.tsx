@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { MARKS, addCheck, checkSummary, markLabel, removeCheck, toggleCheck, type CheckItem, type MarkId } from './marks';
 import {
   AREAS,
   addDays,
@@ -59,6 +60,8 @@ export default function App() {
   const fileRef = useRef<HTMLInputElement>(null);
   const cloud = useCloud();
   const [cloudOpen, setCloudOpen] = useState(false);
+  const [nextMark, setNextMark] = useState<MarkId | null>(null);
+  const [nextList, setNextList] = useState(false);
 
   const board = useMemo(() => todayBoard(items, today), [items, today]);
   const ideas = useMemo(() => openIdeas(items), [items]);
@@ -77,9 +80,10 @@ export default function App() {
     const kind: ItemKind = view === 'ideas' ? 'idea' : 'task';
     const due = view === 'hoy' ? today : view === 'agenda' ? agendaDate : null;
     const areaId = view === 'orden' && area !== 'none' ? area : null;
-    const item = createItem({ title, kind, due, areaId });
+    const item = createItem({ title, kind, due, areaId, mark: nextMark, checks: nextList ? [] : null });
     if (!item) return;
     setItems((prev) => [item, ...prev]);
+    if (nextList) setSelectedId(item.id);
   };
 
   const download = () => {
@@ -154,6 +158,16 @@ export default function App() {
           <AlarmWatch />
 
           {view !== 'papelera' ? (
+            <div className="compose">
+              {MARKS.map((mark) => (
+                <button key={mark.id} type="button" className={nextMark === mark.id ? `chip on mark-${mark.id}` : 'chip'} onClick={() => setNextMark(nextMark === mark.id ? null : mark.id)}>
+                  {mark.label}
+                </button>
+              ))}
+              <button type="button" className={nextList ? 'chip on' : 'chip'} onClick={() => setNextList((value) => !value)}>Lista</button>
+            </div>
+          ) : null}
+          {view !== 'papelera' ? (
             <Capture
               placeholder={
                 view === 'ideas'
@@ -170,7 +184,7 @@ export default function App() {
             />
           ) : null}
 
-          {view === 'hoy' ? <Today board={board} today={today} onOpen={setSelectedId} onToggle={(id) => setItems((prev) => updateItem(prev, id, { done: !prev.find((item) => item.id === id)?.done }))} /> : null}
+          {view === 'hoy' ? <Today board={board} today={today} onOpen={setSelectedId} onToggle={(id) => setItems((prev) => updateItem(prev, id, { done: !prev.find((item) => item.id === id)?.done }))} onPatch={(id, patch) => setItems((prev) => updateItem(prev, id, patch))} /> : null}
           {view === 'ideas' ? <Ideas items={ideas} onOpen={setSelectedId} onPromote={(id) => setItems((prev) => promoteIdea(prev, id))} onTrash={(id) => setItems((prev) => softDelete(prev, id))} /> : null}
           {view === 'agenda' ? (
             <Agenda
@@ -185,6 +199,7 @@ export default function App() {
               onToggle={(id) =>
                 setItems((prev) => updateItem(prev, id, { done: !prev.find((item) => item.id === id)?.done }))
               }
+              onPatch={(id, patch) => setItems((prev) => updateItem(prev, id, patch))}
             />
           ) : null}
           {view === 'orden' ? (
@@ -255,20 +270,22 @@ function Today({
   today,
   onOpen,
   onToggle,
+  onPatch,
 }: {
   board: ReturnType<typeof todayBoard>;
   today: string;
   onOpen: (id: string) => void;
   onToggle: (id: string) => void;
+  onPatch: (id: string, patch: Partial<Item>) => void;
 }) {
   const empty = board.overdue.length + board.today.length + board.undated.length + board.done.length === 0;
   if (empty) return <p className="empty">Nada pendiente. Captura la siguiente acción y el día queda en orden.</p>;
   return (
     <>
-      <Section title="Atrasadas" warn items={board.overdue} today={today} onOpen={onOpen} onToggle={onToggle} />
-      <Section title="Para hoy" items={board.today} today={today} onOpen={onOpen} onToggle={onToggle} />
-      <Section title="Sin fecha" items={board.undated} today={today} onOpen={onOpen} onToggle={onToggle} />
-      <Section title="Hechas hoy" items={board.done} today={today} onOpen={onOpen} onToggle={onToggle} />
+      <Section title="Atrasadas" warn items={board.overdue} today={today} onOpen={onOpen} onToggle={onToggle} onPatch={onPatch} />
+      <Section title="Para hoy" items={board.today} today={today} onOpen={onOpen} onToggle={onToggle} onPatch={onPatch} />
+      <Section title="Sin fecha" items={board.undated} today={today} onOpen={onOpen} onToggle={onToggle} onPatch={onPatch} />
+      <Section title="Hechas hoy" items={board.done} today={today} onOpen={onOpen} onToggle={onToggle} onPatch={onPatch} />
     </>
   );
 }
@@ -280,6 +297,7 @@ function Section({
   warn,
   onOpen,
   onToggle,
+  onPatch,
 }: {
   title: string;
   items: Item[];
@@ -287,6 +305,7 @@ function Section({
   warn?: boolean;
   onOpen: (id: string) => void;
   onToggle: (id: string) => void;
+  onPatch: (id: string, patch: Partial<Item>) => void;
 }) {
   if (items.length === 0) return null;
   return (
@@ -294,27 +313,61 @@ function Section({
       <h2>{title}</h2>
       <div className="card list">
         {items.map((item) => (
-          <TaskRow key={item.id} item={item} today={today} onOpen={onOpen} onToggle={onToggle} />
+          <TaskRow key={item.id} item={item} today={today} onOpen={onOpen} onToggle={onToggle} onPatch={onPatch} />
         ))}
       </div>
     </section>
   );
 }
 
-function TaskRow({ item, today, onOpen, onToggle }: { item: Item; today: string; onOpen: (id: string) => void; onToggle: (id: string) => void }) {
+function TaskRow({
+  item,
+  today,
+  onOpen,
+  onToggle,
+  onPatch,
+}: {
+  item: Item;
+  today: string;
+  onOpen: (id: string) => void;
+  onToggle: (id: string) => void;
+  onPatch: (id: string, patch: Partial<Item>) => void;
+}) {
   const label = dueLabel(item.due, today);
+  const summary = checkSummary(item.checks);
+  const mark = markLabel(item.mark);
   return (
     <div className={item.done ? 'row done' : 'row'}>
       <button className="check" role="checkbox" aria-checked={item.done} aria-label={item.done ? `Reabrir ${item.title}` : `Hecha: ${item.title}`} onClick={() => onToggle(item.id)}>
         {item.done ? '✓' : ''}
       </button>
-      <button className="text" onClick={() => onOpen(item.id)}>
-        <strong>{item.title}</strong>
-        <span className="meta">
-          {label ? <span className={label === 'Atrasada' ? 'pill warn' : 'pill'}>{label}</span> : null}
-          <span>{areaLabel(item.areaId)}</span>
-        </span>
-      </button>
+      <div className="row-body">
+        <button className="text" onClick={() => onOpen(item.id)}>
+          <strong>{item.title}</strong>
+          <span className="meta">
+            {mark ? <span className={`pill mark-${item.mark}`}>{mark}</span> : null}
+            {summary ? <span className="pill">{summary}</span> : null}
+            {label ? <span className={label === 'Atrasada' ? 'pill warn' : 'pill'}>{label}</span> : null}
+            <span>{areaLabel(item.areaId)}</span>
+          </span>
+        </button>
+        {item.checks && item.checks.length > 0 ? (
+          <ul className="checks">
+            {item.checks.map((check) => (
+              <li key={check.id}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={check.done}
+                    onChange={() => onPatch(item.id, { checks: toggleCheck(item.checks ?? [], check.id) })}
+                  />
+                  <span className={check.done ? 'done' : ''}>{check.text}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -350,6 +403,7 @@ function Agenda({
   onSelect,
   onOpen,
   onToggle,
+  onPatch,
 }: {
   items: Item[];
   today: string;
@@ -360,6 +414,7 @@ function Agenda({
   onSelect: (date: string) => void;
   onOpen: (id: string) => void;
   onToggle: (id: string) => void;
+  onPatch: (id: string, patch: Partial<Item>) => void;
 }) {
   const cells = monthCells(cursor.year, cursor.month);
   const dayItems = tasksOnDate(items, selected);
@@ -400,7 +455,7 @@ function Agenda({
         {dayItems.length === 0 ? <p className="empty">Este día está libre.</p> : (
           <div className="card list">
             {dayItems.map((item) => (
-              <TaskRow key={item.id} item={item} today={today} onOpen={onOpen} onToggle={onToggle} />
+              <TaskRow key={item.id} item={item} today={today} onOpen={onOpen} onToggle={onToggle} onPatch={onPatch} />
             ))}
           </div>
         )}
@@ -542,12 +597,74 @@ function Sheet({
             </button>
           ))}
         </div>
+        <label>Marca</label>
+        <MarkPicker value={item.mark ?? null} onChange={(mark) => onChange({ mark })} />
+        <label>Lista</label>
+        <CheckEditor checks={item.checks ?? null} onChange={(checks) => onChange({ checks })} />
         <div className="actions">
           {item.kind === 'idea' ? <button className="primary" onClick={onPromote} type="button">Hacer tarea</button> : <button className="ghost" onClick={onDemote} type="button">Volver a ideas</button>}
           <button className="danger" onClick={onTrash} type="button">Mandar a la papelera</button>
           <button className="ghost" onClick={onClose} type="button">Cerrar</button>
         </div>
       </div>
+    </div>
+  );
+}
+
+function MarkPicker({ value, onChange }: { value: MarkId | null; onChange: (mark: MarkId | null) => void }) {
+  return (
+    <div className="chips" role="group" aria-label="Marca">
+      {MARKS.map((mark) => (
+        <button key={mark.id} type="button" className={value === mark.id ? `chip on mark-${mark.id}` : 'chip'} onClick={() => onChange(value === mark.id ? null : mark.id)}>
+          {mark.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function CheckEditor({ checks, onChange }: { checks: CheckItem[] | null; onChange: (next: CheckItem[] | null) => void }) {
+  const [line, setLine] = useState('');
+  const list = checks ?? [];
+  return (
+    <div className="checks-editor">
+      <div className="actions">
+        {checks == null ? (
+          <button type="button" className="ghost" onClick={() => onChange([])}>Hacer lista</button>
+        ) : (
+          <button type="button" className="ghost" onClick={() => onChange(null)}>Quitar lista</button>
+        )}
+      </div>
+      {checks != null ? (
+        <>
+          <ul className="checks">
+            {list.map((check) => (
+              <li key={check.id}>
+                <label>
+                  <input type="checkbox" checked={check.done} onChange={() => onChange(toggleCheck(list, check.id))} />
+                  <span className={check.done ? 'done' : ''}>{check.text}</span>
+                </label>
+                <button type="button" onClick={() => onChange(removeCheck(list, check.id))}>Quitar</button>
+              </li>
+            ))}
+          </ul>
+          <div className="check-add">
+            <input value={line} onChange={(event) => setLine(event.target.value)} placeholder="Nueva casilla" aria-label="Nueva casilla" />
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => {
+                const next = addCheck(list, line);
+                if (!next) return;
+                onChange(next);
+                setLine('');
+              }}
+            >
+              Agregar
+            </button>
+          </div>
+        </>
+      ) : null}
     </div>
   );
 }
@@ -692,6 +809,8 @@ function Almanac({ today, taskDates }: { today: string; taskDates: Set<string> }
   const [text, setText] = useState('');
   const [alarmOn, setAlarmOn] = useState(false);
   const [alarm, setAlarm] = useState('09:00');
+  const [noteMark, setNoteMark] = useState<MarkId | null>(null);
+  const [noteChecks, setNoteChecks] = useState<CheckItem[] | null>(null);
   const cells = monthCells(cursor.year, cursor.month);
   const title = new Intl.DateTimeFormat('es-MX', { month: 'long', year: 'numeric' }).format(new Date(cursor.year, cursor.month, 1));
   const dayNotes = notesOnDate(notes, selected);
@@ -701,10 +820,12 @@ function Almanac({ today, taskDates }: { today: string; taskDates: Set<string> }
   };
   const save = (event: FormEvent) => {
     event.preventDefault();
-    const note = createDayNote({ date: selected, text, alarm: alarmOn ? alarm : null });
+    const note = createDayNote({ date: selected, text, alarm: alarmOn ? alarm : null, mark: noteMark, checks: noteChecks });
     if (!note) return;
     setNotes((prev) => [...prev, note]);
     setText('');
+    setNoteMark(null);
+    setNoteChecks(null);
     if (alarmOn && typeof Notification !== 'undefined' && Notification.permission === 'default') {
       void Notification.requestPermission();
     }
@@ -741,7 +862,12 @@ function Almanac({ today, taskDates }: { today: string; taskDates: Set<string> }
           <ul>
             {dayNotes.map((note) => (
               <li key={note.id}>
-                <span>{note.text}{note.alarm ? ` · ${note.alarm}` : ''}</span>
+                <span>
+                  {note.text}
+                  {markLabel(note.mark) ? ` · ${markLabel(note.mark)}` : ''}
+                  {checkSummary(note.checks) ? ` · ${checkSummary(note.checks)}` : ''}
+                  {note.alarm ? ` · ${note.alarm}` : ''}
+                </span>
                 <button type="button" onClick={() => setNotes((prev) => prev.filter((item) => item.id !== note.id))}>Quitar</button>
               </li>
             ))}
@@ -749,6 +875,8 @@ function Almanac({ today, taskDates }: { today: string; taskDates: Set<string> }
         )}
         <label htmlFor="day-note">Anotación</label>
         <textarea id="day-note" value={text} onChange={(event) => setText(event.target.value)} placeholder="Qué quieres recordar" />
+        <MarkPicker value={noteMark} onChange={setNoteMark} />
+        <CheckEditor checks={noteChecks} onChange={setNoteChecks} />
         <label className="alarm-toggle">
           <input type="checkbox" checked={alarmOn} onChange={(event) => setAlarmOn(event.target.checked)} />
           Recordatorio

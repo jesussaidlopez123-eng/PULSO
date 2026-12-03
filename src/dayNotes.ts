@@ -1,3 +1,5 @@
+import { isCheckList, isMark, type CheckItem, type MarkId } from './marks.ts';
+
 export type DayNote = {
   id: string;
   date: string;
@@ -5,6 +7,8 @@ export type DayNote = {
   alarm: string | null;
   createdAt: number;
   updatedAt: number;
+  mark?: MarkId | null;
+  checks?: CheckItem[] | null;
 };
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -21,11 +25,21 @@ export function isDayNote(value: unknown): value is DayNote {
     typeof row.text === 'string' &&
     (row.alarm === null || (typeof row.alarm === 'string' && CLOCK.test(row.alarm))) &&
     typeof row.createdAt === 'number' &&
-    typeof row.updatedAt === 'number'
+    typeof row.updatedAt === 'number' &&
+    (row.mark === undefined || row.mark === null || isMark(row.mark)) &&
+    (row.checks === undefined || row.checks === null || isCheckList(row.checks))
   );
 }
 
-export function createDayNote(input: { date: string; text: string; alarm?: string | null; now?: number; id?: string }): DayNote | null {
+export function createDayNote(input: {
+  date: string;
+  text: string;
+  alarm?: string | null;
+  mark?: MarkId | null;
+  checks?: CheckItem[] | null;
+  now?: number;
+  id?: string;
+}): DayNote | null {
   const text = input.text.trim();
   if (!text || !DATE.test(input.date)) return null;
   const alarm = input.alarm && CLOCK.test(input.alarm) ? input.alarm : null;
@@ -37,6 +51,8 @@ export function createDayNote(input: { date: string; text: string; alarm?: strin
     alarm,
     createdAt: now,
     updatedAt: now,
+    mark: input.mark ?? null,
+    checks: input.checks ?? null,
   };
 }
 

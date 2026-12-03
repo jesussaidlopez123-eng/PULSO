@@ -1,3 +1,5 @@
+import { isCheckList, isMark, type CheckItem, type MarkId } from './marks.ts';
+
 export const AREAS = [
   { id: 'ventas', label: 'Ventas' },
   { id: 'operacion', label: 'Operación' },
@@ -20,6 +22,8 @@ export type Item = {
   createdAt: number;
   updatedAt: number;
   deletedAt: number | null;
+  mark?: MarkId | null;
+  checks?: CheckItem[] | null;
 };
 
 const AREA_IDS = new Set<string>(AREAS.map((area) => area.id));
@@ -56,7 +60,9 @@ export function isItem(value: unknown): value is Item {
     typeof row.done === 'boolean' &&
     typeof row.createdAt === 'number' &&
     typeof row.updatedAt === 'number' &&
-    (row.deletedAt === null || typeof row.deletedAt === 'number')
+    (row.deletedAt === null || typeof row.deletedAt === 'number') &&
+    (row.mark === undefined || row.mark === null || isMark(row.mark)) &&
+    (row.checks === undefined || row.checks === null || isCheckList(row.checks))
   );
 }
 
@@ -69,6 +75,8 @@ export function createItem(input: {
   kind: ItemKind;
   due?: string | null;
   areaId?: AreaId | null;
+  mark?: MarkId | null;
+  checks?: CheckItem[] | null;
   now?: number;
   id?: string;
 }): Item | null {
@@ -86,6 +94,8 @@ export function createItem(input: {
     createdAt: now,
     updatedAt: now,
     deletedAt: null,
+    mark: input.mark ?? null,
+    checks: input.checks ?? null,
   };
 }
 
