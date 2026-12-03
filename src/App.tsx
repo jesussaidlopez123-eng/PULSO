@@ -128,7 +128,8 @@ export default function App() {
           </button>
         ))}
         <button className="nav-cloud" onClick={() => setCloudOpen(true)}>
-          {cloud.status === 'live' ? 'En Firebase' : 'Nube'}
+          <span className="nav-long">{cloud.status === 'live' ? 'En Firebase' : 'Nube'}</span>
+          <span className="nav-short">Nube</span>
         </button>
       </nav>
       <main className="app">
@@ -156,7 +157,7 @@ export default function App() {
             <Capture
               placeholder={
                 view === 'ideas'
-                  ? 'Suelta una idea y sigue'
+                  ? 'Nueva idea'
                   : view === 'agenda'
                     ? agendaDate === today
                       ? 'Tarea para hoy'

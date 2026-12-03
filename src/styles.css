@@ -387,6 +387,7 @@ button.row {
 }
 .nav button.active { color: var(--accent); background: var(--accent-soft); font-weight: 700; }
 .nav-cloud { margin-top: auto; }
+.nav-short { display: none; }
 .badge {
   margin-left: auto;
   min-width: 16px;
@@ -451,11 +452,50 @@ button.row {
 .file input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
 @media (max-width: 879px) {
-  .capture { flex-direction: column; }
-  .capture button { width: 100%; }
-  .top { flex-wrap: wrap; }
-  .header-side, .tools { width: 100%; }
-  .almanac { width: min(232px, 100%); }
+  :root { --side: 76px; }
+  .app { padding: 14px 12px calc(20px + env(safe-area-inset-bottom)); }
+  .nav { padding: 12px 6px calc(10px + env(safe-area-inset-bottom)); gap: 2px; }
+  .nav .brand { align-items: center; padding: 0 0 8px; }
+  .nav .brand strong, .side-label, .nav-long { display: none; }
+  .nav-short { display: inline; }
+  .mark { width: 32px; height: 32px; border-radius: 10px; }
+  .nav button {
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+    font-size: 11px;
+    line-height: 1.15;
+    min-height: 52px;
+    padding: 6px 2px;
+    gap: 2px;
+  }
+  .badge { position: static; margin: 0; }
+  .almanac-head button { min-width: 44px; min-height: 44px; }
+  .alarm-toggle input { width: 22px; height: 22px; }
+  .top {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: start;
+    gap: 8px 10px;
+    margin-bottom: 12px;
+  }
+  .header-side { display: contents; }
+  .tools { grid-column: 2; grid-row: 1; width: auto; align-self: start; }
+  .calc-row { grid-column: 1 / -1; }
+  .top h1 { font-size: 28px; }
+  .top p { font-size: 13px; margin-top: 4px; }
+  .tool-btn { width: 42px; height: 42px; }
+  .capture { margin-bottom: 12px; }
+  .almanac, .calc { width: 100%; }
+  .calc-row { justify-content: stretch; }
+  .almanac .day { min-height: 40px; font-size: 14px; }
+  .calc-keys button { min-height: 48px; }
+  .empty { font-size: 18px; padding: 18px 4px; }
+  .section h2 { margin-bottom: 6px; }
+  .row strong { font-size: 15px; }
+  .areas { gap: 8px; }
+  .area, .day { min-height: 64px; }
+  .sheet { max-height: 92vh; }
 }
 
 @media (min-width: 880px) {
