@@ -120,20 +120,17 @@ export default function App() {
               <circle cx="9" cy="9" r="6.5" fill="none" stroke="#10241a" strokeWidth="1.4" />
             </svg>
           </span>
-          <strong>Pulso</strong>
         </div>
-        <p className="side-label">Módulos</p>
         {(Object.keys(VIEW_LABEL) as View[]).map((id) => (
-          <button key={id} className={view === id ? 'active' : ''} onClick={() => go(id)} aria-current={view === id ? 'page' : undefined}>
-            {VIEW_LABEL[id]}
+          <button key={id} className={view === id ? 'active' : ''} onClick={() => go(id)} aria-label={VIEW_LABEL[id]} title={VIEW_LABEL[id]} aria-current={view === id ? 'page' : undefined}>
+            <NavIcon id={id} />
             {id === 'hoy' && openToday > 0 ? <span className="badge">{openToday}</span> : null}
             {id === 'ideas' && ideas.length > 0 ? <span className="badge">{ideas.length}</span> : null}
             {id === 'papelera' && trash.length > 0 ? <span className="badge">{trash.length}</span> : null}
           </button>
         ))}
-        <button className="nav-cloud" onClick={() => setCloudOpen(true)}>
-          <span className="nav-long">{cloud.status === 'live' ? 'En Firebase' : 'Nube'}</span>
-          <span className="nav-short">Nube</span>
+        <button className="nav-cloud" onClick={() => setCloudOpen(true)} aria-label={cloud.status === 'live' ? 'En Firebase' : 'Nube'} title={cloud.status === 'live' ? 'En Firebase' : 'Nube'}>
+          <NavIcon id="nube" />
         </button>
       </nav>
       <main className="app">
@@ -608,6 +605,56 @@ function Sheet({
         </div>
       </div>
     </div>
+  );
+}
+
+function NavIcon({ id }: { id: View | 'nube' }) {
+  const common = { width: 22, height: 22, viewBox: '0 0 24 24', 'aria-hidden': true as const, fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+  if (id === 'hoy') {
+    return (
+      <svg {...common}>
+        <path d="M8 6h12M8 12h12M8 18h12" />
+        <path d="M4 6h.01M4 12h.01M4 18h.01" />
+      </svg>
+    );
+  }
+  if (id === 'ideas') {
+    return (
+      <svg {...common}>
+        <path d="M9 18h6M10 21h4" />
+        <path d="M12 3a6 6 0 0 0-3 11c.5.5 1 1.2 1 2h4c0-.8.5-1.5 1-2a6 6 0 0 0-3-11z" />
+      </svg>
+    );
+  }
+  if (id === 'agenda') {
+    return (
+      <svg {...common}>
+        <rect x="4" y="5" width="16" height="15" rx="2" />
+        <path d="M4 10h16M8 3v4M16 3v4" />
+      </svg>
+    );
+  }
+  if (id === 'orden') {
+    return (
+      <svg {...common}>
+        <rect x="4" y="4" width="6" height="6" rx="1" />
+        <rect x="14" y="4" width="6" height="6" rx="1" />
+        <rect x="4" y="14" width="6" height="6" rx="1" />
+        <rect x="14" y="14" width="6" height="6" rx="1" />
+      </svg>
+    );
+  }
+  if (id === 'papelera') {
+    return (
+      <svg {...common}>
+        <path d="M4 7h16M9 7V5h6v2M7 7l1 13h8l1-13" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...common}>
+      <path d="M7 18h10a4 4 0 0 0 0-8 5 5 0 0 0-9.5-1.5A3.5 3.5 0 0 0 7 18z" />
+    </svg>
   );
 }
 
