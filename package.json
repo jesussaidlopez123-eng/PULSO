@@ -7,7 +7,7 @@
     "dev": "vite --host 0.0.0.0 --port 5173",
     "build": "tsc --noEmit && vite build",
     "lint": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test src/logic.test.ts src/cloud.test.ts src/calc.test.ts",
+    "test": "node --experimental-strip-types --test src/logic.test.ts src/cloud.test.ts src/calc.test.ts src/dayNotes.test.ts",
     "preview": "vite preview --host 0.0.0.0 --port 5173"
   },
   "dependencies": {

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   AREAS,
   addDays,
@@ -29,8 +29,10 @@ import {
   type ItemKind,
 } from './logic';
 import { initialCalc, pressCalc, type CalcState } from './calc';
+import { clockNow, createDayNote, datesWithNotes, dueAlarms, notesOnDate, type DayNote } from './dayNotes';
 import { FIRESTORE_RULES, readFirebaseConfig } from './cloud';
 import { joinWorkspace, saveFirebaseConfig } from './firebaseLink';
+import { useNotes } from './notesStore';
 import { useCloud, useItems } from './store';
 
 type View = 'hoy' | 'ideas' | 'agenda' | 'orden' | 'papelera';
@@ -146,17 +148,9 @@ export default function App() {
                         : 'Lo que se puede rescatar'}
               </p>
             </div>
-            <HeaderTools
-              today={today}
-              marked={marked}
-              onPickDay={(date) => {
-                const [year, month] = date.split('-').map(Number);
-                setCursor({ year, month: month - 1 });
-                setAgendaDate(date);
-                go('agenda');
-              }}
-            />
+            <HeaderTools today={today} taskDates={marked} />
           </header>
+          <AlarmWatch />
 
           {view !== 'papelera' ? (
             <Capture
@@ -649,35 +643,36 @@ function CloudSheet({
   );
 }
 
-function HeaderTools({
-  today,
-  marked,
-  onPickDay,
-}: {
-  today: string;
-  marked: Set<string>;
-  onPickDay: (date: string) => void;
-}) {
+function HeaderTools({ today, taskDates }: { today: string; taskDates: Set<string> }) {
   const [calcOpen, setCalcOpen] = useState(false);
+  const [almanacOpen, setAlmanacOpen] = useState(false);
   return (
     <div className="header-side">
       <div className="tools">
-        <Almanac today={today} marked={marked} onPickDay={onPickDay} />
-        <div className="tool">
-          <button className="tool-btn" type="button" aria-label="Calculadora" aria-expanded={calcOpen} onClick={() => setCalcOpen((open) => !open)}>
-            <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="4" y="3" width="16" height="18" rx="2" fill="none" stroke="currentColor" strokeWidth="1.7" />
-              <rect x="7" y="6" width="10" height="3" rx="0.6" fill="currentColor" />
-              <circle cx="8" cy="13" r="1" fill="currentColor" />
-              <circle cx="12" cy="13" r="1" fill="currentColor" />
-              <circle cx="16" cy="13" r="1" fill="currentColor" />
-              <circle cx="8" cy="17" r="1" fill="currentColor" />
-              <circle cx="12" cy="17" r="1" fill="currentColor" />
-              <circle cx="16" cy="17" r="1" fill="currentColor" />
-            </svg>
-          </button>
-        </div>
+        <button className="tool-btn" type="button" aria-label="Almanaque" aria-expanded={almanacOpen} onClick={() => setAlmanacOpen((open) => !open)}>
+          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="4" y="5" width="16" height="15" rx="2" fill="none" stroke="currentColor" strokeWidth="1.7" />
+            <path d="M4 10h16M8 3v4M16 3v4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+          </svg>
+        </button>
+        <button className="tool-btn" type="button" aria-label="Calculadora" aria-expanded={calcOpen} onClick={() => setCalcOpen((open) => !open)}>
+          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="4" y="3" width="16" height="18" rx="2" fill="none" stroke="currentColor" strokeWidth="1.7" />
+            <rect x="7" y="6" width="10" height="3" rx="0.6" fill="currentColor" />
+            <circle cx="8" cy="13" r="1" fill="currentColor" />
+            <circle cx="12" cy="13" r="1" fill="currentColor" />
+            <circle cx="16" cy="13" r="1" fill="currentColor" />
+            <circle cx="8" cy="17" r="1" fill="currentColor" />
+            <circle cx="12" cy="17" r="1" fill="currentColor" />
+            <circle cx="16" cy="17" r="1" fill="currentColor" />
+          </svg>
+        </button>
       </div>
+      {almanacOpen ? (
+        <div className="calc-row">
+          <Almanac today={today} taskDates={taskDates} />
+        </div>
+      ) : null}
       {calcOpen ? (
         <div className="calc-row">
           <Calculator />
@@ -687,22 +682,31 @@ function HeaderTools({
   );
 }
 
-function Almanac({
-  today,
-  marked,
-  onPickDay,
-}: {
-  today: string;
-  marked: Set<string>;
-  onPickDay: (date: string) => void;
-}) {
+function Almanac({ today, taskDates }: { today: string; taskDates: Set<string> }) {
+  const [notes, setNotes] = useNotes();
+  const noted = useMemo(() => datesWithNotes(notes), [notes]);
   const now = new Date();
   const [cursor, setCursor] = useState({ year: now.getFullYear(), month: now.getMonth() });
+  const [selected, setSelected] = useState(today);
+  const [text, setText] = useState('');
+  const [alarmOn, setAlarmOn] = useState(false);
+  const [alarm, setAlarm] = useState('09:00');
   const cells = monthCells(cursor.year, cursor.month);
   const title = new Intl.DateTimeFormat('es-MX', { month: 'long', year: 'numeric' }).format(new Date(cursor.year, cursor.month, 1));
+  const dayNotes = notesOnDate(notes, selected);
   const shift = (delta: number) => {
     const date = new Date(cursor.year, cursor.month + delta, 1);
     setCursor({ year: date.getFullYear(), month: date.getMonth() });
+  };
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    const note = createDayNote({ date: selected, text, alarm: alarmOn ? alarm : null });
+    if (!note) return;
+    setNotes((prev) => [...prev, note]);
+    setText('');
+    if (alarmOn && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      void Notification.requestPermission();
+    }
   };
   return (
     <section className="almanac" aria-label="Almanaque">
@@ -721,15 +725,79 @@ function Almanac({
           <button
             key={date ?? `empty-${index}`}
             type="button"
-            className={['day', date === today ? 'today' : '', date && marked.has(date) ? 'marked' : ''].filter(Boolean).join(' ')}
+            className={['day', date === today ? 'today' : '', date === selected ? 'selected' : '', date && (noted.has(date) || taskDates.has(date)) ? 'marked' : ''].filter(Boolean).join(' ')}
             disabled={!date}
-            onClick={() => date && onPickDay(date)}
+            aria-pressed={date === selected}
+            onClick={() => date && setSelected(date)}
           >
             {date ? Number(date.slice(-2)) : ''}
           </button>
         ))}
       </div>
+      <form className="day-note" onSubmit={save}>
+        <p>{longDate(selected)}</p>
+        {dayNotes.length === 0 ? <p className="lede">Sin anotaciones en este día.</p> : (
+          <ul>
+            {dayNotes.map((note) => (
+              <li key={note.id}>
+                <span>{note.text}{note.alarm ? ` · ${note.alarm}` : ''}</span>
+                <button type="button" onClick={() => setNotes((prev) => prev.filter((item) => item.id !== note.id))}>Quitar</button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <label htmlFor="day-note">Anotación</label>
+        <textarea id="day-note" value={text} onChange={(event) => setText(event.target.value)} placeholder="Qué quieres recordar" />
+        <label className="alarm-toggle">
+          <input type="checkbox" checked={alarmOn} onChange={(event) => setAlarmOn(event.target.checked)} />
+          Recordatorio
+        </label>
+        {alarmOn ? <input aria-label="Hora de la alarma" type="time" value={alarm} onChange={(event) => setAlarm(event.target.value)} /> : null}
+        <button className="primary" type="submit">Guardar en este día</button>
+      </form>
     </section>
+  );
+}
+
+const FIRED_KEY = 'pulso.alarms.fired';
+
+function firedIds(): Set<string> {
+  try {
+    const raw = sessionStorage.getItem(FIRED_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function AlarmWatch() {
+  const [notes] = useNotes();
+  const [alert, setAlert] = useState<DayNote | null>(null);
+  useEffect(() => {
+    const tick = () => {
+      const fired = firedIds();
+      const due = dueAlarms(notes, dateKey(), clockNow(), fired);
+      const next = due[0];
+      if (!next) return;
+      fired.add(next.id);
+      sessionStorage.setItem(FIRED_KEY, JSON.stringify([...fired]));
+      setAlert(next);
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        new Notification('Pulso', { body: next.text });
+      }
+    };
+    tick();
+    const id = window.setInterval(tick, 15000);
+    return () => window.clearInterval(id);
+  }, [notes]);
+  if (!alert) return null;
+  return (
+    <div className="alarm-banner" role="status">
+      <strong>Alarma · {alert.alarm}</strong>
+      <span>{alert.text}</span>
+      <button type="button" onClick={() => setAlert(null)}>Cerrar</button>
+    </div>
   );
 }
 

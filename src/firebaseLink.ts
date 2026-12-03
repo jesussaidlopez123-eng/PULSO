@@ -12,6 +12,8 @@ import {
   type CloudStatus,
   type FirebasePublicConfig,
 } from './cloud';
+import { readRemoteNotes, reconcileNotes } from './dayNotes';
+import { readNotes, replaceNotes, setNotesWriteHook } from './notesStore';
 import { replaceItems, readItems, setLocalWriteHook, setCloudSnapshot, type CloudSnapshot } from './store';
 
 const CONFIG_KEY = 'pulso.firebase';
@@ -69,10 +71,10 @@ export function joinWorkspace(raw: string): boolean {
   return true;
 }
 
-async function push(items = readItems()) {
+async function push(items = readItems(), notes = readNotes()) {
   if (!app || !workspaceId || applyingRemote) return;
   const db = getFirestore(app);
-  await setDoc(doc(db, 'pulso', workspaceId), { items, updatedAt: Date.now() });
+  await setDoc(doc(db, 'pulso', workspaceId), { items, notes, updatedAt: Date.now() });
 }
 
 function schedulePush() {
@@ -105,13 +107,17 @@ export async function connect() {
     stopSnapshot = onSnapshot(
       ref,
       (snap) => {
-        const remote = snap.exists() ? readRemoteItems(snap.data()) : null;
-        const next = reconcile(readItems(), remote);
+        const data = snap.exists() ? snap.data() : null;
+        const remoteItems = data ? readRemoteItems(data) : null;
+        const remoteNotes = data ? readRemoteNotes(data) : null;
+        const next = reconcile(readItems(), remoteItems);
+        const nextNotes = reconcileNotes(readNotes(), remoteNotes);
         applyingRemote = true;
         replaceItems(next.items);
+        replaceNotes(nextNotes.notes);
         applyingRemote = false;
         emit('live', 'Lista compartida en Firebase');
-        if (next.push) void push(next.items).catch((error: unknown) => {
+        if (next.push || nextNotes.push) void push(next.items, nextNotes.notes).catch((error: unknown) => {
           emit('error', cloudErrorMessage(String((error as { code?: string })?.code || error)));
         });
       },
@@ -131,5 +137,6 @@ export function attachCloud() {
   if (attached || typeof window === 'undefined') return;
   attached = true;
   setLocalWriteHook(() => schedulePush());
+  setNotesWriteHook(() => schedulePush());
   void connect();
 }
