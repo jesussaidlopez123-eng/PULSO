@@ -138,6 +138,7 @@ export default function App() {
         <div className="shell">
           <header className="top">
             <div>
+              <span className="kicker">Control del día</span>
               <h1>{VIEW_LABEL[view]}</h1>
               <p>
                 {view === 'hoy'
@@ -300,11 +301,14 @@ function Today({
                   className={item.id === active?.id ? 'activity on' : 'activity'}
                   onClick={() => setActiveId(item.id)}
                 >
+                  <span className="tick" aria-hidden="true" />
+                  <span>
                   <strong className={item.done ? 'done' : ''}>{item.title}</strong>
                   <span className="meta">
                     {markLabel(item.mark) ? <span className={`pill mark-${item.mark}`}>{markLabel(item.mark)}</span> : null}
                     {checkSummary(item.checks) ? <span className="pill">{checkSummary(item.checks)}</span> : null}
                     {(item.images?.length ?? 0) > 0 ? <span className="pill">{item.images?.length} img</span> : null}
+                  </span>
                   </span>
                 </button>
               ))}
