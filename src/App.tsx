@@ -35,6 +35,8 @@ import { clockNow, createDayNote, datesWithNotes, dueAlarms, notesOnDate, type D
 import { FIRESTORE_RULES, readFirebaseConfig } from './cloud';
 import { joinWorkspace, saveFirebaseConfig } from './firebaseLink';
 import { useNotes } from './notesStore';
+import { inSpace, withSpaceColor, withSpaceName, type SpaceFilter, type SpaceId } from './spaces';
+import { useSpaceFilter, useSpaces } from './spacesStore';
 import { useCloud, useItems } from './store';
 
 type View = 'hoy' | 'ideas' | 'agenda' | 'orden' | 'papelera';
@@ -49,6 +51,8 @@ const VIEW_LABEL: Record<View, string> = {
 
 export default function App() {
   const [items, setItems] = useItems();
+  const [spaces, setSpaces] = useSpaces();
+  const [spaceFilter, setSpaceFilter] = useSpaceFilter();
   const [view, setView] = useState<View>('hoy');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [area, setArea] = useState<AreaId | 'none'>('ventas');
@@ -64,13 +68,14 @@ export default function App() {
   const [nextMark, setNextMark] = useState<MarkId | null>(null);
   const [nextList, setNextList] = useState(false);
 
-  const board = useMemo(() => todayBoard(items, today), [items, today]);
-  const ideas = useMemo(() => openIdeas(items), [items]);
-  const trash = useMemo(() => trashItems(items), [items]);
-  const counts = useMemo(() => areaCounts(items), [items]);
-  const marked = useMemo(() => datesWithTasks(items), [items]);
+  const visibleItems = useMemo(() => inSpace(items, spaceFilter), [items, spaceFilter]);
+  const board = useMemo(() => todayBoard(visibleItems, today), [visibleItems, today]);
+  const ideas = useMemo(() => openIdeas(visibleItems), [visibleItems]);
+  const trash = useMemo(() => trashItems(visibleItems), [visibleItems]);
+  const counts = useMemo(() => areaCounts(visibleItems), [visibleItems]);
+  const marked = useMemo(() => datesWithTasks(visibleItems), [visibleItems]);
   const selected = items.find((item) => item.id === selectedId) ?? null;
-  const openToday = openTaskCount(items, today);
+  const openToday = openTaskCount(visibleItems, today);
 
   const go = (next: View) => {
     setView(next);
@@ -81,7 +86,15 @@ export default function App() {
     const kind: ItemKind = view === 'ideas' ? 'idea' : 'task';
     const due = view === 'hoy' ? today : view === 'agenda' ? agendaDate : null;
     const areaId = view === 'orden' && area !== 'none' ? area : null;
-    const item = createItem({ title, kind, due, areaId, mark: nextMark, checks: nextList ? [] : null });
+    const item = createItem({
+      title,
+      kind,
+      due,
+      areaId,
+      mark: nextMark,
+      checks: nextList ? [] : null,
+      spaceId: spaceFilter === 'all' ? null : spaceFilter,
+    });
     if (!item) return;
     setItems((prev) => [item, ...prev]);
     if (nextList) setSelectedId(item.id);
@@ -139,6 +152,19 @@ export default function App() {
           <header className="top">
             <div>
               <span className="kicker">Control del día</span>
+              <SpaceSwitch
+                spaces={spaces}
+                value={spaceFilter}
+                onChange={setSpaceFilter}
+                onRename={(id, name) => {
+                  const next = withSpaceName(spaces, id, name, Date.now());
+                  if (next) setSpaces(next);
+                }}
+                onRecolor={(id, color) => {
+                  const next = withSpaceColor(spaces, id, color, Date.now());
+                  if (next) setSpaces(next);
+                }}
+              />
               <h1>{VIEW_LABEL[view]}</h1>
               <p>
                 {view === 'hoy'
@@ -228,6 +254,7 @@ export default function App() {
         <Sheet
           item={selected}
           today={today}
+          spaces={spaces}
           onClose={() => setSelectedId(null)}
           onChange={(patch) => setItems((prev) => updateItem(prev, selected.id, patch))}
           onPromote={() => setItems((prev) => promoteIdea(prev, selected.id))}
@@ -335,6 +362,8 @@ function ActivitySpace({
   onPatch: (id: string, patch: Partial<Item>) => void;
 }) {
   const [photos, setPhotos] = useState<Array<{ id: string; name: string; src: string }>>([]);
+  const [spaces] = useSpaces();
+  const space = spaces.find((entry) => entry.id === item.spaceId);
   useEffect(() => {
     let cancel = false;
     void Promise.all((item.images ?? []).map(async (image) => ({ ...image, src: (await loadActivityImage(image.id)) ?? '' }))).then((loaded) => {
@@ -369,7 +398,10 @@ function ActivitySpace({
         </button>
         <div>
           <h2 className={item.done ? 'done' : ''}>{item.title}</h2>
-          <p>{dueLabel(item.due, today) ?? 'Sin día'} · {areaLabel(item.areaId)}</p>
+          <p>
+            {space ? <><span className="space-dot" style={{ background: space.color }} /> {space.name} · </> : 'Sin espacio · '}
+            {dueLabel(item.due, today) ?? 'Sin día'} · {areaLabel(item.areaId)}
+          </p>
         </div>
         <button type="button" className="ghost" onClick={() => onOpen(item.id)}>Marcas</button>
       </header>
@@ -686,6 +718,7 @@ function Papelera({
 function Sheet({
   item,
   today,
+  spaces,
   onClose,
   onChange,
   onPromote,
@@ -694,6 +727,7 @@ function Sheet({
 }: {
   item: Item;
   today: string;
+  spaces: ReturnType<typeof useSpaces>[0];
   onClose: () => void;
   onChange: (patch: Partial<Item>) => void;
   onPromote: () => void;
@@ -719,6 +753,8 @@ function Sheet({
             </button>
           ))}
         </div>
+        <label>Espacio</label>
+        <SpacePicker value={item.spaceId ?? null} spaces={spaces} onChange={(spaceId) => onChange({ spaceId })} />
         <label>Marca</label>
         <MarkPicker value={item.mark ?? null} onChange={(mark) => onChange({ mark })} />
         <label>Lista</label>
@@ -780,6 +816,76 @@ function NavIcon({ id }: { id: View | 'nube' }) {
     <svg {...common}>
       <path d="M7 18h10a4 4 0 0 0 0-8 5 5 0 0 0-9.5-1.5A3.5 3.5 0 0 0 7 18z" />
     </svg>
+  );
+}
+
+function SpaceSwitch({
+  spaces,
+  value,
+  onChange,
+  onRename,
+  onRecolor,
+}: {
+  spaces: ReturnType<typeof useSpaces>[0];
+  value: SpaceFilter;
+  onChange: (next: SpaceFilter) => void;
+  onRename: (id: SpaceId, name: string) => void;
+  onRecolor: (id: SpaceId, color: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  return (
+    <div className="spaces">
+      <div className="space-switch" role="group" aria-label="Espacio">
+        <button type="button" className={value === 'all' ? 'space-chip on' : 'space-chip'} onClick={() => onChange('all')}>Todos</button>
+        {spaces.map((space) => (
+          <button
+            key={space.id}
+            type="button"
+            className={value === space.id ? 'space-chip on' : 'space-chip'}
+            onClick={() => onChange(space.id)}
+            title={space.name}
+          >
+            <span className="space-dot" style={{ background: space.color }} />
+            <span className="space-name">{space.name}</span>
+          </button>
+        ))}
+        <button type="button" className="space-chip" onClick={() => setEditing(true)}>Editar</button>
+      </div>
+      {editing ? (
+        <div className="space-edit">
+          {spaces.map((space) => (
+            <label key={space.id}>
+              <span className="space-dot" style={{ background: space.color }} />
+              <input type="text" aria-label={`Nombre de ${space.name}`} value={space.name} onChange={(event) => onRename(space.id, event.target.value)} />
+              <input aria-label={`Color de ${space.name}`} type="color" value={space.color} onChange={(event) => onRecolor(space.id, event.target.value)} />
+            </label>
+          ))}
+          <button type="button" className="ghost" onClick={() => setEditing(false)}>Listo</button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function SpacePicker({
+  value,
+  spaces,
+  onChange,
+}: {
+  value: string | null;
+  spaces: ReturnType<typeof useSpaces>[0];
+  onChange: (spaceId: SpaceId | null) => void;
+}) {
+  return (
+    <div className="chips" role="group" aria-label="Espacio de la actividad">
+      <button type="button" className={value == null ? 'chip on' : 'chip'} onClick={() => onChange(null)}>Sin espacio</button>
+      {spaces.map((space) => (
+        <button key={space.id} type="button" className={value === space.id ? 'chip on' : 'chip'} onClick={() => onChange(space.id)}>
+          <span className="space-dot" style={{ background: space.color }} />
+          {space.name}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -974,7 +1080,9 @@ function HeaderTools({ today, taskDates }: { today: string; taskDates: Set<strin
 
 function Almanac({ today, taskDates }: { today: string; taskDates: Set<string> }) {
   const [notes, setNotes] = useNotes();
-  const noted = useMemo(() => datesWithNotes(notes), [notes]);
+  const [spaceFilter] = useSpaceFilter();
+  const visibleNotes = useMemo(() => inSpace(notes, spaceFilter), [notes, spaceFilter]);
+  const noted = useMemo(() => datesWithNotes(visibleNotes), [visibleNotes]);
   const now = new Date();
   const [cursor, setCursor] = useState({ year: now.getFullYear(), month: now.getMonth() });
   const [selected, setSelected] = useState(today);
@@ -985,14 +1093,21 @@ function Almanac({ today, taskDates }: { today: string; taskDates: Set<string> }
   const [noteChecks, setNoteChecks] = useState<CheckItem[] | null>(null);
   const cells = monthCells(cursor.year, cursor.month);
   const title = new Intl.DateTimeFormat('es-MX', { month: 'long', year: 'numeric' }).format(new Date(cursor.year, cursor.month, 1));
-  const dayNotes = notesOnDate(notes, selected);
+  const dayNotes = notesOnDate(visibleNotes, selected);
   const shift = (delta: number) => {
     const date = new Date(cursor.year, cursor.month + delta, 1);
     setCursor({ year: date.getFullYear(), month: date.getMonth() });
   };
   const save = (event: FormEvent) => {
     event.preventDefault();
-    const note = createDayNote({ date: selected, text, alarm: alarmOn ? alarm : null, mark: noteMark, checks: noteChecks });
+    const note = createDayNote({
+      date: selected,
+      text,
+      alarm: alarmOn ? alarm : null,
+      mark: noteMark,
+      checks: noteChecks,
+      spaceId: spaceFilter === 'all' ? null : spaceFilter,
+    });
     if (!note) return;
     setNotes((prev) => [...prev, note]);
     setText('');

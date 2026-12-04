@@ -1,6 +1,8 @@
 import { getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAuth, signInAnonymously } from 'firebase/auth';
 import { doc, getFirestore, onSnapshot, setDoc } from 'firebase/firestore';
+import { mergeSpaces, readSpaceList } from './spaces';
+import { readSpaces, replaceSpaces, setSpacesWriteHook } from './spacesStore';
 import {
   cloudErrorMessage,
   configFromEnv,
@@ -71,10 +73,23 @@ export function joinWorkspace(raw: string): boolean {
   return true;
 }
 
+async function pushSpaces() {
+  if (!app || !workspaceId) return;
+  const db = getFirestore(app);
+  try {
+    await setDoc(doc(db, 'pulso', workspaceId), { spaces: readSpaces() }, { merge: true });
+  } catch (error) {
+    const code = String((error as { code?: string })?.code || error);
+    if (/permission-denied/i.test(code)) return;
+    throw error;
+  }
+}
+
 async function push(items = readItems(), notes = readNotes()) {
   if (!app || !workspaceId || applyingRemote) return;
   const db = getFirestore(app);
   await setDoc(doc(db, 'pulso', workspaceId), { items, notes, updatedAt: Date.now() });
+  await pushSpaces();
 }
 
 function schedulePush() {
@@ -112,14 +127,22 @@ export async function connect() {
         const remoteNotes = data ? readRemoteNotes(data) : null;
         const next = reconcile(readItems(), remoteItems);
         const nextNotes = reconcileNotes(readNotes(), remoteNotes);
+        const nextSpaces = mergeSpaces(readSpaces(), data ? readSpaceList(data) : null);
         applyingRemote = true;
         replaceItems(next.items);
         replaceNotes(nextNotes.notes);
+        replaceSpaces(nextSpaces.spaces);
         applyingRemote = false;
         emit('live', 'Lista compartida en Firebase');
-        if (next.push || nextNotes.push) void push(next.items, nextNotes.notes).catch((error: unknown) => {
-          emit('error', cloudErrorMessage(String((error as { code?: string })?.code || error)));
-        });
+        if (next.push || nextNotes.push) {
+          void push(next.items, nextNotes.notes).catch((error: unknown) => {
+            emit('error', cloudErrorMessage(String((error as { code?: string })?.code || error)));
+          });
+        } else if (nextSpaces.push) {
+          void pushSpaces().catch((error: unknown) => {
+            emit('error', cloudErrorMessage(String((error as { code?: string })?.code || error)));
+          });
+        }
       },
       (error) => {
         emit('error', cloudErrorMessage(error.code || error.message));
@@ -138,5 +161,6 @@ export function attachCloud() {
   attached = true;
   setLocalWriteHook(() => schedulePush());
   setNotesWriteHook(() => schedulePush());
+  setSpacesWriteHook(() => schedulePush());
   void connect();
 }

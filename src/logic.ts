@@ -1,4 +1,5 @@
 import { isCheckList, isMark, type CheckItem, type MarkId } from './marks.ts';
+import { isSpaceId } from './spaces.ts';
 
 export const AREAS = [
   { id: 'ventas', label: 'Ventas' },
@@ -26,6 +27,7 @@ export type Item = {
   checks?: CheckItem[] | null;
   info?: string;
   images?: ImageRef[] | null;
+  spaceId?: string | null;
 };
 
 export type ImageRef = { id: string; name: string };
@@ -78,7 +80,8 @@ export function isItem(value: unknown): value is Item {
     (row.mark === undefined || row.mark === null || isMark(row.mark)) &&
     (row.checks === undefined || row.checks === null || isCheckList(row.checks)) &&
     (row.info === undefined || typeof row.info === 'string') &&
-    (row.images === undefined || row.images === null || isImageList(row.images))
+    (row.images === undefined || row.images === null || isImageList(row.images)) &&
+    (row.spaceId === undefined || row.spaceId === null || isSpaceId(row.spaceId))
   );
 }
 
@@ -93,6 +96,7 @@ export function createItem(input: {
   areaId?: AreaId | null;
   mark?: MarkId | null;
   checks?: CheckItem[] | null;
+  spaceId?: string | null;
   now?: number;
   id?: string;
 }): Item | null {
@@ -114,6 +118,7 @@ export function createItem(input: {
     checks: input.checks ?? null,
     info: '',
     images: null,
+    spaceId: isSpaceId(input.spaceId) ? input.spaceId : null,
   };
 }
 

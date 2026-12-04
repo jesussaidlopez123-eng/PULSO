@@ -1,4 +1,5 @@
 import { isCheckList, isMark, type CheckItem, type MarkId } from './marks.ts';
+import { isSpaceId } from './spaces.ts';
 
 export type DayNote = {
   id: string;
@@ -9,6 +10,7 @@ export type DayNote = {
   updatedAt: number;
   mark?: MarkId | null;
   checks?: CheckItem[] | null;
+  spaceId?: string | null;
 };
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -27,7 +29,8 @@ export function isDayNote(value: unknown): value is DayNote {
     typeof row.createdAt === 'number' &&
     typeof row.updatedAt === 'number' &&
     (row.mark === undefined || row.mark === null || isMark(row.mark)) &&
-    (row.checks === undefined || row.checks === null || isCheckList(row.checks))
+    (row.checks === undefined || row.checks === null || isCheckList(row.checks)) &&
+    (row.spaceId === undefined || row.spaceId === null || isSpaceId(row.spaceId))
   );
 }
 
@@ -37,6 +40,7 @@ export function createDayNote(input: {
   alarm?: string | null;
   mark?: MarkId | null;
   checks?: CheckItem[] | null;
+  spaceId?: string | null;
   now?: number;
   id?: string;
 }): DayNote | null {
@@ -53,6 +57,7 @@ export function createDayNote(input: {
     updatedAt: now,
     mark: input.mark ?? null,
     checks: input.checks ?? null,
+    spaceId: isSpaceId(input.spaceId) ? input.spaceId : null,
   };
 }
 

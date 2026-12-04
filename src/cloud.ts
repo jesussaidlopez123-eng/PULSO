@@ -17,9 +17,10 @@ service cloud.firestore {
     match /pulso/{code} {
       allow get, create, update: if request.auth != null
         && code.matches('^[a-f0-9]{32}$')
-        && request.resource.data.keys().hasOnly(['items', 'notes', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['items', 'notes', 'spaces', 'updatedAt'])
         && request.resource.data.items is list
-        && request.resource.data.notes is list;
+        && request.resource.data.notes is list
+        && (!('spaces' in request.resource.data) || request.resource.data.spaces is list);
       allow list, delete: if false;
     }
   }
