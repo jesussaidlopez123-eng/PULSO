@@ -160,8 +160,26 @@ export default function App() {
       <main className={selected ? 'app drawer-open' : 'app'}>
         <div className="shell">
           <header className="top">
-            <div>
-              <span className="kicker">Control del día</span>
+            <div className="module-head">
+              <h1 className="pick module-name">
+                <label className="sr" htmlFor="module">Módulo</label>
+                <select id="module" value={view} onChange={(event) => go(event.target.value as View)}>
+                  {(Object.keys(VIEW_LABEL) as View[]).map((id) => (
+                    <option key={id} value={id}>{VIEW_LABEL[id]}</option>
+                  ))}
+                </select>
+              </h1>
+              <p className="module-note">
+                {view === 'hoy'
+                  ? longDate(today)
+                  : view === 'ideas'
+                    ? 'Lluvia de ideas'
+                    : view === 'agenda'
+                      ? 'Días del mes'
+                      : view === 'orden'
+                        ? 'Por área del negocio'
+                        : 'Lo que se puede rescatar'}
+              </p>
               <SpaceSwitch
                 spaces={spaces}
                 value={spaceFilter}
@@ -175,18 +193,6 @@ export default function App() {
                   if (next) setSpaces(next);
                 }}
               />
-              <h1>{VIEW_LABEL[view]}</h1>
-              <p>
-                {view === 'hoy'
-                  ? longDate(today)
-                  : view === 'ideas'
-                    ? 'Lluvia de ideas'
-                    : view === 'agenda'
-                      ? 'Días del mes'
-                      : view === 'orden'
-                        ? 'Por área del negocio'
-                        : 'Lo que se puede rescatar'}
-              </p>
             </div>
             <HeaderTools today={today} taskDates={marked} />
           </header>
@@ -194,12 +200,19 @@ export default function App() {
 
           {view !== 'papelera' ? (
             <div className="compose">
-              {MARKS.map((mark) => (
-                <button key={mark.id} type="button" className={nextMark === mark.id ? `chip on mark-${mark.id}` : 'chip'} onClick={() => setNextMark(nextMark === mark.id ? null : mark.id)}>
-                  {mark.label}
-                </button>
-              ))}
-              <button type="button" className={nextList ? 'chip on' : 'chip'} onClick={() => setNextList((value) => !value)}>Lista</button>
+              <label className="pick">
+                <span className="sr">Marca de la siguiente</span>
+                <select value={nextMark ?? ''} onChange={(event) => setNextMark((event.target.value || null) as MarkId | null)}>
+                  <option value="">Sin marca</option>
+                  {MARKS.map((mark) => (
+                    <option key={mark.id} value={mark.id}>{mark.label}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="lista-toggle">
+                <input type="checkbox" checked={nextList} onChange={(event) => setNextList(event.target.checked)} />
+                Lista
+              </label>
             </div>
           ) : null}
           {view !== 'papelera' ? (
@@ -649,23 +662,21 @@ function SpaceSwitch({
   onRecolor: (id: SpaceId, color: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
+  const current = spaces.find((space) => space.id === value);
   return (
     <div className="spaces">
-      <div className="space-switch" role="group" aria-label="Espacio">
-        <button type="button" className={value === 'all' ? 'space-chip on' : 'space-chip'} onClick={() => onChange('all')}>Todos</button>
-        {spaces.map((space) => (
-          <button
-            key={space.id}
-            type="button"
-            className={value === space.id ? 'space-chip on' : 'space-chip'}
-            onClick={() => onChange(space.id)}
-            title={space.name}
-          >
-            <span className="space-dot" style={{ background: space.color }} />
-            <span className="space-name">{space.name}</span>
-          </button>
-        ))}
-        <button type="button" className="space-chip" onClick={() => setEditing(true)}>Editar</button>
+      <div className="space-switch">
+        <label className="pick">
+          <span className="space-dot" style={{ background: current?.color ?? 'transparent' }} aria-hidden="true" />
+          <span className="sr">Espacio</span>
+          <select value={value} onChange={(event) => onChange(event.target.value as SpaceFilter)}>
+            <option value="all">Todos</option>
+            {spaces.map((space) => (
+              <option key={space.id} value={space.id}>{space.name}</option>
+            ))}
+          </select>
+        </label>
+        <button type="button" className="text-btn" onClick={() => setEditing((open) => !open)}>{editing ? 'Listo' : 'Editar'}</button>
       </div>
       {editing ? (
         <div className="space-edit">
@@ -676,7 +687,6 @@ function SpaceSwitch({
               <input aria-label={`Color de ${space.name}`} type="color" value={space.color} onChange={(event) => onRecolor(space.id, event.target.value)} />
             </label>
           ))}
-          <button type="button" className="ghost" onClick={() => setEditing(false)}>Listo</button>
         </div>
       ) : null}
     </div>
@@ -1031,5 +1041,6 @@ function Calculator() {
 
 function longDate(key: string): string {
   const [year, month, day] = key.split('-').map(Number);
-  return new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(year, month - 1, day));
+  const formatted = new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(year, month - 1, day));
+  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
 }
