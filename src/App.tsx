@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { deleteActivityImage, loadActivityImage, saveActivityImage } from './images';
 import { MARKS, addCheck, checkSummary, markLabel, removeCheck, toggleCheck, type CheckItem, type MarkId } from './marks';
 import {
   AREAS,
+  activeItems,
   addDays,
   areaCounts,
   areaLabel,
@@ -38,6 +38,7 @@ import { useNotes } from './notesStore';
 import { inSpace, withSpaceColor, withSpaceName, type SpaceFilter, type SpaceId } from './spaces';
 import { useSpaceFilter, useSpaces } from './spacesStore';
 import { useCloud, useItems } from './store';
+import { ItemDrawer, Section, TaskRow } from './density';
 
 type View = 'hoy' | 'ideas' | 'agenda' | 'orden' | 'papelera';
 
@@ -69,7 +70,6 @@ export default function App() {
   const [nextList, setNextList] = useState(false);
 
   const visibleItems = useMemo(() => inSpace(items, spaceFilter), [items, spaceFilter]);
-  const board = useMemo(() => todayBoard(visibleItems, today), [visibleItems, today]);
   const ideas = useMemo(() => openIdeas(visibleItems), [visibleItems]);
   const trash = useMemo(() => trashItems(visibleItems), [visibleItems]);
   const counts = useMemo(() => areaCounts(visibleItems), [visibleItems]);
@@ -80,6 +80,16 @@ export default function App() {
   const go = (next: View) => {
     setView(next);
     setSelectedId(null);
+  };
+  const toggleDone = (id: string) => {
+    setItems((prev) => updateItem(prev, id, { done: !prev.find((item) => item.id === id)?.done }));
+  };
+  const patchItem = (id: string, patch: Partial<Item>) => {
+    setItems((prev) => updateItem(prev, id, patch));
+  };
+  const trashItem = (id: string) => {
+    setItems((prev) => softDelete(prev, id));
+    setSelectedId((current) => (current === id ? null : current));
   };
 
   const add = (title: string) => {
@@ -147,7 +157,7 @@ export default function App() {
           <NavIcon id="nube" />
         </button>
       </nav>
-      <main className="app">
+      <main className={selected ? 'app drawer-open' : 'app'}>
         <div className="shell">
           <header className="top">
             <div>
@@ -209,31 +219,55 @@ export default function App() {
             />
           ) : null}
 
-          {view === 'hoy' ? <Today board={board} today={today} onOpen={setSelectedId} onToggle={(id) => setItems((prev) => updateItem(prev, id, { done: !prev.find((item) => item.id === id)?.done }))} onPatch={(id, patch) => setItems((prev) => updateItem(prev, id, patch))} /> : null}
-          {view === 'ideas' ? <Ideas items={ideas} onOpen={setSelectedId} onPromote={(id) => setItems((prev) => promoteIdea(prev, id))} onTrash={(id) => setItems((prev) => softDelete(prev, id))} /> : null}
+          {view === 'hoy' ? (
+            <Today
+              items={visibleItems}
+              today={today}
+              selectedId={selectedId}
+              onOpen={setSelectedId}
+              onToggle={toggleDone}
+              onPatch={patchItem}
+              onTrash={trashItem}
+            />
+          ) : null}
+          {view === 'ideas' ? (
+            <Ideas
+              items={ideas}
+              today={today}
+              selectedId={selectedId}
+              onOpen={setSelectedId}
+              onPromote={(id) => setItems((prev) => promoteIdea(prev, id))}
+              onTrash={trashItem}
+            />
+          ) : null}
           {view === 'agenda' ? (
             <Agenda
-              items={items}
+              items={visibleItems}
               today={today}
               cursor={cursor}
               selected={agendaDate}
+              openedId={selectedId}
               marked={marked}
               onCursor={setCursor}
               onSelect={setAgendaDate}
               onOpen={setSelectedId}
-              onToggle={(id) =>
-                setItems((prev) => updateItem(prev, id, { done: !prev.find((item) => item.id === id)?.done }))
-              }
-              onPatch={(id, patch) => setItems((prev) => updateItem(prev, id, patch))}
+              onToggle={toggleDone}
+              onPatch={patchItem}
+              onTrash={trashItem}
             />
           ) : null}
           {view === 'orden' ? (
             <Orden
-              items={items}
+              items={visibleItems}
+              today={today}
               area={area}
               counts={counts}
+              openedId={selectedId}
               onArea={setArea}
               onOpen={setSelectedId}
+              onToggle={toggleDone}
+              onPatch={patchItem}
+              onTrash={trashItem}
               onExport={download}
               onImport={() => fileRef.current?.click()}
             />
@@ -251,18 +285,16 @@ export default function App() {
       <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(event) => void onImport(event.target.files?.[0])} />
       {cloudOpen ? <CloudSheet cloud={cloud} onClose={() => setCloudOpen(false)} /> : null}
       {selected ? (
-        <Sheet
+        <ItemDrawer
           item={selected}
           today={today}
           spaces={spaces}
           onClose={() => setSelectedId(null)}
           onChange={(patch) => setItems((prev) => updateItem(prev, selected.id, patch))}
+          onToggle={() => setItems((prev) => updateItem(prev, selected.id, { done: !selected.done }))}
           onPromote={() => setItems((prev) => promoteIdea(prev, selected.id))}
           onDemote={() => setItems((prev) => demoteToIdea(prev, selected.id))}
-          onTrash={() => {
-            setItems((prev) => softDelete(prev, selected.id));
-            setSelectedId(null);
-          }}
+          onTrash={() => trashItem(selected.id)}
         />
       ) : null}
     </>
@@ -292,256 +324,76 @@ function Capture({ placeholder, onAdd }: { placeholder: string; onAdd: (title: s
 }
 
 function Today({
-  board,
+  items,
   today,
+  selectedId,
   onOpen,
   onToggle,
   onPatch,
+  onTrash,
 }: {
-  board: ReturnType<typeof todayBoard>;
+  items: Item[];
   today: string;
+  selectedId: string | null;
   onOpen: (id: string) => void;
   onToggle: (id: string) => void;
   onPatch: (id: string, patch: Partial<Item>) => void;
+  onTrash: (id: string) => void;
 }) {
+  const board = todayBoard(items, today);
+  const upcoming = activeItems(items)
+    .filter((item) => item.kind === 'task' && !item.done && item.due != null && item.due > today)
+    .sort((a, b) => (a.due ?? '').localeCompare(b.due ?? '') || b.createdAt - a.createdAt);
   const groups = [
     { title: 'Atrasadas', items: board.overdue, warn: true },
     { title: 'Hoy', items: board.today, warn: false },
+    { title: 'Próximas', items: upcoming, warn: false },
     { title: 'Sin fecha', items: board.undated, warn: false },
     { title: 'Hechas', items: board.done, warn: false },
   ];
-  const all = groups.flatMap((group) => group.items);
-  const [activeId, setActiveId] = useState<string | null>(all[0]?.id ?? null);
-  const active = all.find((item) => item.id === activeId) ?? all[0] ?? null;
-  if (all.length === 0) return <p className="empty">Nada pendiente. Captura la siguiente acción y el día queda en orden.</p>;
+  if (groups.every((group) => group.items.length === 0)) {
+    return <p className="empty">Nada pendiente. Captura la siguiente acción y el día queda en orden.</p>;
+  }
   return (
-    <div className="day-board">
-      <div className="day-list" aria-label="Actividades del día">
-        {groups.map((group) => group.items.length === 0 ? null : (
-          <section key={group.title} className={group.warn ? 'section warn' : 'section'}>
-            <h2>{group.title}</h2>
-            <div className="card list">
-              {group.items.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={item.id === active?.id ? 'activity on' : 'activity'}
-                  onClick={() => setActiveId(item.id)}
-                >
-                  <span className="tick" aria-hidden="true" />
-                  <span>
-                  <strong className={item.done ? 'done' : ''}>{item.title}</strong>
-                  <span className="meta">
-                    {markLabel(item.mark) ? <span className={`pill mark-${item.mark}`}>{markLabel(item.mark)}</span> : null}
-                    {checkSummary(item.checks) ? <span className="pill">{checkSummary(item.checks)}</span> : null}
-                    {(item.images?.length ?? 0) > 0 ? <span className="pill">{item.images?.length} img</span> : null}
-                  </span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          </section>
-        ))}
-      </div>
-      {active ? <ActivitySpace item={active} today={today} onOpen={onOpen} onToggle={onToggle} onPatch={onPatch} /> : null}
+    <div className="day-list" aria-label="Actividades del día">
+      {groups.map((group) => (
+        <Section
+          key={group.title}
+          title={group.title}
+          items={group.items}
+          today={today}
+          warn={group.warn}
+          selectedId={selectedId}
+          onOpen={onOpen}
+          onToggle={onToggle}
+          onPatch={onPatch}
+          onTrash={onTrash}
+        />
+      ))}
     </div>
   );
 }
 
-function ActivitySpace({
-  item,
-  today,
-  onOpen,
-  onToggle,
-  onPatch,
-}: {
-  item: Item;
-  today: string;
-  onOpen: (id: string) => void;
-  onToggle: (id: string) => void;
-  onPatch: (id: string, patch: Partial<Item>) => void;
-}) {
-  const [photos, setPhotos] = useState<Array<{ id: string; name: string; src: string }>>([]);
-  const [spaces] = useSpaces();
-  const space = spaces.find((entry) => entry.id === item.spaceId);
-  useEffect(() => {
-    let cancel = false;
-    void Promise.all((item.images ?? []).map(async (image) => ({ ...image, src: (await loadActivityImage(image.id)) ?? '' }))).then((loaded) => {
-      if (!cancel) setPhotos(loaded.filter((image) => image.src));
-    });
-    return () => {
-      cancel = true;
-    };
-  }, [item.images]);
-
-  const addImages = async (files: FileList | null) => {
-    if (!files || files.length === 0) return;
-    const saved = [];
-    for (const file of files) {
-      if (!file.type.startsWith('image/')) continue;
-      saved.push(await saveActivityImage(file));
-    }
-    if (saved.length === 0) return;
-    onPatch(item.id, { images: [...(item.images ?? []), ...saved] });
-  };
-
-  const removeImage = async (id: string) => {
-    await deleteActivityImage(id);
-    onPatch(item.id, { images: (item.images ?? []).filter((image) => image.id !== id) });
-  };
-
-  return (
-    <article className="activity-space" aria-label={`Espacio de ${item.title}`}>
-      <header>
-        <button className="check" type="button" role="checkbox" aria-checked={item.done} aria-label={item.done ? `Reabrir ${item.title}` : `Hecha: ${item.title}`} onClick={() => onToggle(item.id)}>
-          {item.done ? '✓' : ''}
-        </button>
-        <div>
-          <h2 className={item.done ? 'done' : ''}>{item.title}</h2>
-          <p>
-            {space ? <><span className="space-dot" style={{ background: space.color }} /> {space.name} · </> : 'Sin espacio · '}
-            {dueLabel(item.due, today) ?? 'Sin día'} · {areaLabel(item.areaId)}
-          </p>
-        </div>
-        <button type="button" className="ghost" onClick={() => onOpen(item.id)}>Marcas</button>
-      </header>
-      <label htmlFor="activity-info">Información</label>
-      <textarea id="activity-info" value={item.info ?? ''} placeholder="Datos, teléfono, monto, lugar" onChange={(event) => onPatch(item.id, { info: event.target.value })} />
-      <label htmlFor="activity-note">Notas</label>
-      <textarea id="activity-note" value={item.note} placeholder="Lo que no se te puede olvidar" onChange={(event) => onPatch(item.id, { note: event.target.value })} />
-      {item.checks && item.checks.length > 0 ? (
-        <ul className="checks">
-          {item.checks.map((check) => (
-            <li key={check.id}>
-              <label>
-                <input type="checkbox" checked={check.done} onChange={() => onPatch(item.id, { checks: toggleCheck(item.checks ?? [], check.id) })} />
-                <span className={check.done ? 'done' : ''}>{check.text}</span>
-              </label>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <div className="photos">
-        <div className="photos-head">
-          <span>Imágenes</span>
-          <label className="ghost file-btn">
-            Agregar imagen
-            <input id="activity-images" type="file" accept="image/*" multiple onChange={(event) => { void addImages(event.target.files); event.target.value = ''; }} />
-          </label>
-        </div>
-        {photos.length === 0 ? <p className="lede">Todavía no hay imágenes en esta actividad.</p> : (
-          <div className="photo-grid">
-            {photos.map((photo) => (
-              <figure key={photo.id}>
-                <img src={photo.src} alt={photo.name} />
-                <button type="button" onClick={() => void removeImage(photo.id)}>Quitar</button>
-              </figure>
-            ))}
-          </div>
-        )}
-      </div>
-    </article>
-  );
-}
-
-function Section({
-  title,
+function Ideas({
   items,
   today,
-  warn,
+  selectedId,
   onOpen,
-  onToggle,
-  onPatch,
+  onPromote,
+  onTrash,
 }: {
-  title: string;
   items: Item[];
   today: string;
-  warn?: boolean;
+  selectedId: string | null;
   onOpen: (id: string) => void;
-  onToggle: (id: string) => void;
-  onPatch: (id: string, patch: Partial<Item>) => void;
+  onPromote: (id: string) => void;
+  onTrash: (id: string) => void;
 }) {
-  if (items.length === 0) return null;
-  return (
-    <section className={warn ? 'section warn' : 'section'}>
-      <h2>{title}</h2>
-      <div className="card list">
-        {items.map((item) => (
-          <TaskRow key={item.id} item={item} today={today} onOpen={onOpen} onToggle={onToggle} onPatch={onPatch} />
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function TaskRow({
-  item,
-  today,
-  onOpen,
-  onToggle,
-  onPatch,
-}: {
-  item: Item;
-  today: string;
-  onOpen: (id: string) => void;
-  onToggle: (id: string) => void;
-  onPatch: (id: string, patch: Partial<Item>) => void;
-}) {
-  const label = dueLabel(item.due, today);
-  const summary = checkSummary(item.checks);
-  const mark = markLabel(item.mark);
-  return (
-    <div className={item.done ? 'row done' : 'row'}>
-      <button className="check" role="checkbox" aria-checked={item.done} aria-label={item.done ? `Reabrir ${item.title}` : `Hecha: ${item.title}`} onClick={() => onToggle(item.id)}>
-        {item.done ? '✓' : ''}
-      </button>
-      <div className="row-body">
-        <button className="text" onClick={() => onOpen(item.id)}>
-          <strong>{item.title}</strong>
-          <span className="meta">
-            {mark ? <span className={`pill mark-${item.mark}`}>{mark}</span> : null}
-            {summary ? <span className="pill">{summary}</span> : null}
-            {label ? <span className={label === 'Atrasada' ? 'pill warn' : 'pill'}>{label}</span> : null}
-            <span>{areaLabel(item.areaId)}</span>
-          </span>
-        </button>
-        {item.checks && item.checks.length > 0 ? (
-          <ul className="checks">
-            {item.checks.map((check) => (
-              <li key={check.id}>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={check.done}
-                    onChange={() => onPatch(item.id, { checks: toggleCheck(item.checks ?? [], check.id) })}
-                  />
-                  <span className={check.done ? 'done' : ''}>{check.text}</span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
-function Ideas({ items, onOpen, onPromote, onTrash }: { items: Item[]; onOpen: (id: string) => void; onPromote: (id: string) => void; onTrash: (id: string) => void }) {
   if (items.length === 0) return <p className="empty">La lluvia cae aquí. Luego la vuelves tarea o la tiras a la papelera.</p>;
   return (
-    <div className="card list">
+    <div className="list">
       {items.map((item) => (
-        <div className="row" key={item.id}>
-          <button className="text" onClick={() => onOpen(item.id)}>
-            <strong>{item.title}</strong>
-            <span className="meta">
-              <span className="pill idea">Idea</span>
-              <span>{areaLabel(item.areaId)}</span>
-            </span>
-          </button>
-          <button className="icon-btn hot" onClick={() => onPromote(item.id)}>Hacer tarea</button>
-          <button className="icon-btn" aria-label={`Mandar a la papelera: ${item.title}`} onClick={() => onTrash(item.id)}>✕</button>
-        </div>
+        <TaskRow key={item.id} item={item} today={today} selected={item.id === selectedId} onOpen={onOpen} onPromote={onPromote} onTrash={onTrash} />
       ))}
     </div>
   );
@@ -552,23 +404,27 @@ function Agenda({
   today,
   cursor,
   selected,
+  openedId,
   marked,
   onCursor,
   onSelect,
   onOpen,
   onToggle,
   onPatch,
+  onTrash,
 }: {
   items: Item[];
   today: string;
   cursor: { year: number; month: number };
   selected: string;
+  openedId: string | null;
   marked: Set<string>;
   onCursor: (next: { year: number; month: number }) => void;
   onSelect: (date: string) => void;
   onOpen: (id: string) => void;
   onToggle: (id: string) => void;
   onPatch: (id: string, patch: Partial<Item>) => void;
+  onTrash: (id: string) => void;
 }) {
   const cells = monthCells(cursor.year, cursor.month);
   const dayItems = tasksOnDate(items, selected);
@@ -605,11 +461,14 @@ function Agenda({
         ))}
       </div>
       <section className="section">
-        <h2>{selected === today ? 'Hoy' : selected === addDays(today, 1) ? 'Mañana' : selected}</h2>
+        <h2>
+          {selected === today ? 'Hoy' : selected === addDays(today, 1) ? 'Mañana' : selected}
+          {dayItems.length > 0 ? <span className="section-count">{dayItems.length}</span> : null}
+        </h2>
         {dayItems.length === 0 ? <p className="empty">Este día está libre.</p> : (
-          <div className="card list">
+          <div className="list">
             {dayItems.map((item) => (
-              <TaskRow key={item.id} item={item} today={today} onOpen={onOpen} onToggle={onToggle} onPatch={onPatch} />
+              <TaskRow key={item.id} item={item} today={today} selected={item.id === openedId} onOpen={onOpen} onToggle={onToggle} onPatch={onPatch} onTrash={onTrash} />
             ))}
           </div>
         )}
@@ -620,18 +479,28 @@ function Agenda({
 
 function Orden({
   items,
+  today,
   area,
   counts,
+  openedId,
   onArea,
   onOpen,
+  onToggle,
+  onPatch,
+  onTrash,
   onExport,
   onImport,
 }: {
   items: Item[];
+  today: string;
   area: AreaId | 'none';
   counts: ReturnType<typeof areaCounts>;
+  openedId: string | null;
   onArea: (area: AreaId | 'none') => void;
   onOpen: (id: string) => void;
+  onToggle: (id: string) => void;
+  onPatch: (id: string, patch: Partial<Item>) => void;
+  onTrash: (id: string) => void;
   onExport: () => void;
   onImport: () => void;
 }) {
@@ -650,17 +519,18 @@ function Orden({
       <section className="section">
         <h2>{areaLabel(area === 'none' ? null : area)}</h2>
         {rows.length === 0 ? <p className="empty">Nada archivado en esta área.</p> : (
-          <div className="card list">
+          <div className="list">
             {rows.map((item) => (
-              <button className="row" key={item.id} onClick={() => onOpen(item.id)}>
-                <span className="text">
-                  <strong>{item.title}</strong>
-                  <span className="meta">
-                    <span className={item.kind === 'idea' ? 'pill idea' : 'pill'}>{item.kind === 'idea' ? 'Idea' : 'Tarea'}</span>
-                    {item.done ? <span>Hecha</span> : null}
-                  </span>
-                </span>
-              </button>
+              <TaskRow
+                key={item.id}
+                item={item}
+                today={today}
+                selected={item.id === openedId}
+                onOpen={onOpen}
+                onToggle={item.kind === 'task' ? onToggle : undefined}
+                onPatch={onPatch}
+                onTrash={onTrash}
+              />
             ))}
           </div>
         )}
@@ -712,60 +582,6 @@ function Papelera({
         ))}
       </div>
     </>
-  );
-}
-
-function Sheet({
-  item,
-  today,
-  spaces,
-  onClose,
-  onChange,
-  onPromote,
-  onDemote,
-  onTrash,
-}: {
-  item: Item;
-  today: string;
-  spaces: ReturnType<typeof useSpaces>[0];
-  onClose: () => void;
-  onChange: (patch: Partial<Item>) => void;
-  onPromote: () => void;
-  onDemote: () => void;
-  onTrash: () => void;
-}) {
-  return (
-    <div className="backdrop" onClick={onClose}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" onClick={(event) => event.stopPropagation()}>
-        <h2 id="sheet-title">{item.kind === 'idea' ? 'Idea' : 'Tarea'}</h2>
-        <label htmlFor="title">Título</label>
-        <input id="title" value={item.title} onChange={(event) => onChange({ title: event.target.value })} />
-        <label htmlFor="note">Nota</label>
-        <textarea id="note" value={item.note} placeholder="Detalle, teléfono, monto" onChange={(event) => onChange({ note: event.target.value })} />
-        <label htmlFor="due">Día</label>
-        <input id="due" type="date" value={item.due ?? ''} onChange={(event) => onChange({ due: event.target.value || null })} />
-        <p className="meta">{dueLabel(item.due, today) ?? 'Sin día'}</p>
-        <label>Área</label>
-        <div className="chips">
-          {AREAS.map((choice) => (
-            <button key={choice.id} className={item.areaId === choice.id ? 'chip on' : 'chip'} onClick={() => onChange({ areaId: item.areaId === choice.id ? null : choice.id })} type="button">
-              {choice.label}
-            </button>
-          ))}
-        </div>
-        <label>Espacio</label>
-        <SpacePicker value={item.spaceId ?? null} spaces={spaces} onChange={(spaceId) => onChange({ spaceId })} />
-        <label>Marca</label>
-        <MarkPicker value={item.mark ?? null} onChange={(mark) => onChange({ mark })} />
-        <label>Lista</label>
-        <CheckEditor checks={item.checks ?? null} onChange={(checks) => onChange({ checks })} />
-        <div className="actions">
-          {item.kind === 'idea' ? <button className="primary" onClick={onPromote} type="button">Hacer tarea</button> : <button className="ghost" onClick={onDemote} type="button">Volver a ideas</button>}
-          <button className="danger" onClick={onTrash} type="button">Mandar a la papelera</button>
-          <button className="ghost" onClick={onClose} type="button">Cerrar</button>
-        </div>
-      </div>
-    </div>
   );
 }
 
@@ -863,28 +679,6 @@ function SpaceSwitch({
           <button type="button" className="ghost" onClick={() => setEditing(false)}>Listo</button>
         </div>
       ) : null}
-    </div>
-  );
-}
-
-function SpacePicker({
-  value,
-  spaces,
-  onChange,
-}: {
-  value: string | null;
-  spaces: ReturnType<typeof useSpaces>[0];
-  onChange: (spaceId: SpaceId | null) => void;
-}) {
-  return (
-    <div className="chips" role="group" aria-label="Espacio de la actividad">
-      <button type="button" className={value == null ? 'chip on' : 'chip'} onClick={() => onChange(null)}>Sin espacio</button>
-      {spaces.map((space) => (
-        <button key={space.id} type="button" className={value === space.id ? 'chip on' : 'chip'} onClick={() => onChange(space.id)}>
-          <span className="space-dot" style={{ background: space.color }} />
-          {space.name}
-        </button>
-      ))}
     </div>
   );
 }
