@@ -38,6 +38,7 @@ import { useNotes } from './notesStore';
 import { notePreview } from './richText';
 import { inSpace, withSpaceColor, withSpaceName, type SpaceFilter, type SpaceId } from './spaces';
 import { useSpaceFilter, useSpaces } from './spacesStore';
+import { allowNotifications, canScheduleReminders, syncReminders } from './reminders';
 import { useCloud, useItems } from './store';
 import { ItemDrawer, Section, TaskRow } from './density';
 
@@ -53,6 +54,7 @@ const VIEW_LABEL: Record<View, string> = {
 
 export default function App() {
   const [items, setItems] = useItems();
+  const [notes] = useNotes();
   const [spaces, setSpaces] = useSpaces();
   const [spaceFilter, setSpaceFilter] = useSpaceFilter();
   const [view, setView] = useState<View>('hoy');
@@ -115,6 +117,9 @@ export default function App() {
     setItems((prev) => softDelete(prev, id));
     setSelectedId((current) => (current === id ? null : current));
   };
+  useEffect(() => {
+    void syncReminders(items, notes);
+  }, [items, notes]);
 
   const add = (title: string) => {
     const kind: ItemKind = view === 'ideas' ? 'idea' : 'task';
@@ -186,11 +191,15 @@ export default function App() {
           <header className="top">
             <div className="module-head">
               {atHome ? (
-                <h1 className="home-title">Pulso</h1>
+                <>
+                  <h1 className="home-title">Pulso</h1>
+                  <NotifyButton items={items} notes={notes} />
+                </>
               ) : view === 'hoy' && inbox ? (
                 <div className="inbox-head">
                   <button type="button" className="text-btn" onClick={closeSpace}>Espacios</button>
                   <h1 className="inbox-title">{spaces.find((space) => space.id === inbox)?.name}</h1>
+                  <NotifyButton items={items} notes={notes} />
                 </div>
               ) : (
                 <h1 className="pick module-name">
@@ -1086,31 +1095,65 @@ function firedIds(): Set<string> {
   }
 }
 
+function NotifyButton({ items, notes }: { items: Item[]; notes: DayNote[] }) {
+  const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>(() => {
+    if (typeof Notification === 'undefined') return 'unsupported';
+    return Notification.permission;
+  });
+  if (permission === 'unsupported' || permission === 'granted') return null;
+  if (permission === 'denied') return <p className="notify-hint">Activa los avisos en los ajustes del navegador.</p>;
+  return (
+    <button
+      type="button"
+      className="notify-btn"
+      onClick={() => {
+        void allowNotifications(items, notes).then((next) => {
+          if (next !== 'unsupported') setPermission(next);
+        });
+      }}
+    >
+      Permitir avisos
+    </button>
+  );
+}
+
 function AlarmWatch() {
   const [notes] = useNotes();
-  const [alert, setAlert] = useState<DayNote | null>(null);
+  const [items] = useItems();
+  const [alert, setAlert] = useState<{ title: string; body: string; alarm: string } | null>(null);
   useEffect(() => {
     const tick = () => {
       const fired = firedIds();
-      const due = dueAlarms(notes, dateKey(), clockNow(), fired);
-      const next = due[0];
+      const today = dateKey();
+      const now = clockNow();
+      const note = dueAlarms(notes, today, now, fired)[0];
+      const task = activeItems(items).find((item) => {
+        if (item.kind !== 'task' || item.done || !item.alarm || fired.has(`task:${item.id}`)) return false;
+        if (item.due != null && item.due !== today) return false;
+        return item.alarm <= now;
+      });
+      const next = note
+        ? { key: note.id, title: 'Almanaque', body: note.text, alarm: note.alarm ?? now }
+        : task
+          ? { key: `task:${task.id}`, title: task.title, body: notePreview(task.note) || task.title, alarm: task.alarm ?? now }
+          : null;
       if (!next) return;
-      fired.add(next.id);
+      fired.add(next.key);
       sessionStorage.setItem(FIRED_KEY, JSON.stringify([...fired]));
       setAlert(next);
-      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-        new Notification('Pulso', { body: next.text });
+      if (!canScheduleReminders() && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        new Notification(next.title, { body: next.body });
       }
     };
     tick();
     const id = window.setInterval(tick, 15000);
     return () => window.clearInterval(id);
-  }, [notes]);
+  }, [notes, items]);
   if (!alert) return null;
   return (
     <div className="alarm-banner" role="status">
       <strong>Alarma · {alert.alarm}</strong>
-      <span>{alert.text}</span>
+      <span>{alert.body}</span>
       <button type="button" onClick={() => setAlert(null)}>Cerrar</button>
     </div>
   );

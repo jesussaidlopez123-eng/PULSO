@@ -16,6 +16,10 @@ export type DayNote = {
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+export function isClock(value: unknown): value is string {
+  return typeof value === 'string' && CLOCK.test(value);
+}
+
 export function isDayNote(value: unknown): value is DayNote {
   if (!value || typeof value !== 'object') return false;
   const row = value as Record<string, unknown>;
@@ -25,7 +29,7 @@ export function isDayNote(value: unknown): value is DayNote {
     typeof row.date === 'string' &&
     DATE.test(row.date) &&
     typeof row.text === 'string' &&
-    (row.alarm === null || (typeof row.alarm === 'string' && CLOCK.test(row.alarm))) &&
+    (row.alarm === null || isClock(row.alarm)) &&
     typeof row.createdAt === 'number' &&
     typeof row.updatedAt === 'number' &&
     (row.mark === undefined || row.mark === null || isMark(row.mark)) &&

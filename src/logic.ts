@@ -1,3 +1,4 @@
+import { isClock } from './dayNotes.ts';
 import { isCheckList, isMark, type CheckItem, type MarkId } from './marks.ts';
 import { isSpaceId } from './spaces.ts';
 
@@ -28,6 +29,8 @@ export type Item = {
   info?: string;
   images?: ImageRef[] | null;
   spaceId?: string | null;
+  /** Hora local HH:MM. Suena el día de `due`, o el próximo día si no hay fecha. */
+  alarm?: string | null;
 };
 
 export type ImageRef = { id: string; name: string };
@@ -81,7 +84,8 @@ export function isItem(value: unknown): value is Item {
     (row.checks === undefined || row.checks === null || isCheckList(row.checks)) &&
     (row.info === undefined || typeof row.info === 'string') &&
     (row.images === undefined || row.images === null || isImageList(row.images)) &&
-    (row.spaceId === undefined || row.spaceId === null || isSpaceId(row.spaceId))
+    (row.spaceId === undefined || row.spaceId === null || isSpaceId(row.spaceId)) &&
+    (row.alarm === undefined || row.alarm === null || isClock(row.alarm))
   );
 }
 

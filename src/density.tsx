@@ -254,6 +254,10 @@ export function ItemDrawer({
             <span>{dueLabel(item.due, today) ?? 'Fecha'}</span>
             <input type="date" aria-label="Fecha" value={item.due ?? ''} onChange={(event) => onChange({ due: event.target.value || null })} />
           </label>
+          <label className="prop">
+            <span>{item.alarm ? `Avisar ${item.alarm}` : 'Avisar'}</span>
+            <input type="time" aria-label="Hora del aviso" value={item.alarm ?? ''} onChange={(event) => onChange({ alarm: event.target.value || null })} />
+          </label>
           <button type="button" className={menu === 'mark' ? `prop on mark-${item.mark ?? 'none'}` : `prop mark-${item.mark ?? 'none'}`} onClick={() => toggleMenu('mark')}>
             {markLabel(item.mark) ?? 'Marca'}
           </button>
