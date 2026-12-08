@@ -8,7 +8,7 @@ import {
   withSpaceName,
 } from './spaces.ts';
 
-test('the three spaces survive and the newer name wins', () => {
+test('the four spaces survive and the newer name wins', () => {
   const local = withSpaceName(DEFAULT_SPACES, 'credicel', 'Credicel Centro', 5)!;
   const remote = withSpaceName(DEFAULT_SPACES, 'credicel', 'Tienda', 2)!;
   const merged = mergeSpaces(local, remote);
@@ -22,9 +22,9 @@ test('the three spaces survive and the newer name wins', () => {
 test('a missing cloud list uploads the defaults and the filter stays local', () => {
   const created = mergeSpaces(DEFAULT_SPACES, null);
   assert.equal(created.push, true);
-  assert.deepEqual(created.spaces.map((space) => space.id), ['credicel', 'fusion', 'personal']);
+  assert.deepEqual(created.spaces.map((space) => space.id), ['casa', 'fusion', 'credicel', 'carro']);
   const rows = [{ id: 'a', spaceId: 'fusion' }, { id: 'b', spaceId: null }, { id: 'c' }];
   assert.deepEqual(inSpace(rows, 'all').map((row) => row.id), ['a', 'b', 'c']);
   assert.deepEqual(inSpace(rows, 'fusion').map((row) => row.id), ['a']);
-  assert.equal(withSpaceColor(DEFAULT_SPACES, 'personal', 'rojo', 1), null);
+  assert.equal(withSpaceColor(DEFAULT_SPACES, 'casa', 'rojo', 1), null);
 });

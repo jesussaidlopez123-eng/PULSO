@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { deleteActivityImage, loadActivityImage, saveActivityImage } from './images';
 import { MARKS, addCheck, checkSummary, markLabel, removeCheck, toggleCheck, type CheckItem } from './marks';
 import { AREAS, areaLabel, dueLabel, type Item } from './logic';
+import { sanitizeNote } from './richText';
 import { type Space } from './spaces';
 import { useSpaces } from './spacesStore';
 
@@ -170,13 +171,12 @@ export function ItemDrawer({
   onDemote: () => void;
   onTrash: () => void;
 }) {
-  const [showNote, setShowNote] = useState(item.note.trim().length > 0);
+  const [noteTick, setNoteTick] = useState(0);
   const [showInfo, setShowInfo] = useState((item.info ?? '').trim().length > 0);
   const [menu, setMenu] = useState<'space' | 'area' | 'mark' | null>(null);
   const space = spaces.find((entry) => entry.id === item.spaceId);
 
   useEffect(() => {
-    setShowNote(item.note.trim().length > 0);
     setShowInfo((item.info ?? '').trim().length > 0);
     setMenu(null);
   }, [item.id]);
@@ -299,9 +299,7 @@ export function ItemDrawer({
             ))}
           </div>
         ) : null}
-        {showNote ? (
-          <Writer id="drawer-note" label="Notas" value={item.note} placeholder="Lo que no se te puede olvidar" onChange={(note) => onChange({ note })} />
-        ) : null}
+        <RichNote key={item.id} value={item.note} insertTick={noteTick} onChange={(note) => onChange({ note })} />
         {showInfo ? (
           <Writer id="drawer-info" label="Información" value={item.info ?? ''} placeholder="Datos, teléfono, monto, lugar" onChange={(info) => onChange({ info })} />
         ) : null}
@@ -320,7 +318,7 @@ export function ItemDrawer({
         ) : null}
       </div>
       <div className="dock" role="toolbar" aria-label="Herramientas de escritura">
-        <button type="button" className={showNote ? 'dock-btn on' : 'dock-btn'} title="Notas" aria-pressed={showNote} onClick={() => setShowNote((value) => !value)}>
+        <button type="button" className="dock-btn" title="Nueva nota" aria-label="Nueva nota" onClick={() => setNoteTick((value) => value + 1)}>
           <Glyph name="note" />
         </button>
         <button type="button" className={showInfo ? 'dock-btn on' : 'dock-btn'} title="Información" aria-pressed={showInfo} onClick={() => setShowInfo((value) => !value)}>
@@ -394,6 +392,72 @@ function TitleField({ value, onChange }: { value: string; onChange: (value: stri
       }}
     />
   );
+}
+
+function RichNote({ value, insertTick, onChange }: { value: string; insertTick: number; onChange: (html: string) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const focused = useRef(false);
+  const lastTick = useRef(0);
+
+  const emit = () => {
+    const html = sanitizeNote(ref.current?.innerHTML ?? '');
+    onChange(html === '<br>' || html === '<div><br></div>' || html === '<p><br></p>' ? '' : html);
+  };
+
+  useEffect(() => {
+    const field = ref.current;
+    if (!field || focused.current) return;
+    field.innerHTML = value.includes('<') ? sanitizeNote(value) : escapeHtml(value).replace(/\n/g, '<br>');
+  }, [value]);
+
+  useEffect(() => {
+    if (insertTick === 0 || insertTick === lastTick.current) return;
+    lastTick.current = insertTick;
+    const field = ref.current;
+    if (!field) return;
+    field.focus();
+    document.execCommand('insertHTML', false, '<p><br></p>');
+    emit();
+  }, [insertTick]);
+
+  const format = (command: string) => {
+    ref.current?.focus();
+    document.execCommand(command);
+    emit();
+  };
+
+  return (
+    <div className="writer-block">
+      <div className="wordbar" role="toolbar" aria-label="Herramientas de escritura">
+        <button type="button" title="Negrita" aria-label="Negrita" onMouseDown={(event) => event.preventDefault()} onClick={() => format('bold')}>N</button>
+        <button type="button" title="Cursiva" aria-label="Cursiva" onMouseDown={(event) => event.preventDefault()} onClick={() => format('italic')}><em>C</em></button>
+        <button type="button" title="Subrayado" aria-label="Subrayado" onMouseDown={(event) => event.preventDefault()} onClick={() => format('underline')}><span className="word-u">S</span></button>
+        <button type="button" title="Lista" aria-label="Lista" onMouseDown={(event) => event.preventDefault()} onClick={() => format('insertUnorderedList')}>•</button>
+        <button type="button" title="Lista numerada" aria-label="Lista numerada" onMouseDown={(event) => event.preventDefault()} onClick={() => format('insertOrderedList')}>1.</button>
+      </div>
+      <div
+        ref={ref}
+        className="rich"
+        contentEditable
+        role="textbox"
+        aria-multiline="true"
+        aria-label="Escritura"
+        data-placeholder="Escribe aquí, como en una hoja"
+        onFocus={() => {
+          focused.current = true;
+        }}
+        onBlur={() => {
+          focused.current = false;
+          emit();
+        }}
+        onInput={emit}
+      />
+    </div>
+  );
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 function Writer({

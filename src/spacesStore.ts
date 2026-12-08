@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { DEFAULT_SPACES, isSpace, isSpaceFilter, type Space, type SpaceFilter } from './spaces';
+import { DEFAULT_SPACES, isSpace, isSpaceFilter, mergeSpaces, type Space, type SpaceFilter } from './spaces';
 
 const KEY = 'pulso.spaces.v1';
 const FILTER_KEY = 'pulso.spaceFilter';
@@ -18,8 +18,7 @@ function load(): Space[] {
     if (!raw) return DEFAULT_SPACES;
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return DEFAULT_SPACES;
-    const saved = parsed.filter(isSpace);
-    return saved.length > 0 ? saved : DEFAULT_SPACES;
+    return mergeSpaces(parsed.filter(isSpace), null).spaces;
   } catch {
     return DEFAULT_SPACES;
   }

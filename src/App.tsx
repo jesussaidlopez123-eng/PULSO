@@ -35,6 +35,7 @@ import { clockNow, createDayNote, datesWithNotes, dueAlarms, notesOnDate, type D
 import { FIRESTORE_RULES, readFirebaseConfig } from './cloud';
 import { joinWorkspace, saveFirebaseConfig } from './firebaseLink';
 import { useNotes } from './notesStore';
+import { notePreview } from './richText';
 import { inSpace, withSpaceColor, withSpaceName, type SpaceFilter, type SpaceId } from './spaces';
 import { useSpaceFilter, useSpaces } from './spacesStore';
 import { useCloud, useItems } from './store';
@@ -68,8 +69,16 @@ export default function App() {
   const [cloudOpen, setCloudOpen] = useState(false);
   const [nextMark, setNextMark] = useState<MarkId | null>(null);
   const [nextList, setNextList] = useState(false);
+  const [inbox, setInbox] = useState<SpaceId | null>(null);
 
   const visibleItems = useMemo(() => inSpace(items, spaceFilter), [items, spaceFilter]);
+  const atHome = view === 'hoy' && inbox == null;
+  const inboxItems = useMemo(() => {
+    if (!inbox) return [];
+    return activeItems(items)
+      .filter((item) => item.kind === 'task' && item.spaceId === inbox)
+      .sort((a, b) => Number(a.done) - Number(b.done) || b.updatedAt - a.updatedAt);
+  }, [items, inbox]);
   const ideas = useMemo(() => openIdeas(visibleItems), [visibleItems]);
   const trash = useMemo(() => trashItems(visibleItems), [visibleItems]);
   const counts = useMemo(() => areaCounts(visibleItems), [visibleItems]);
@@ -79,6 +88,21 @@ export default function App() {
 
   const go = (next: View) => {
     setView(next);
+    setSelectedId(null);
+    if (next === 'hoy') {
+      setInbox(null);
+      setSpaceFilter('all');
+    }
+  };
+  const openSpace = (id: SpaceId) => {
+    setView('hoy');
+    setInbox(id);
+    setSpaceFilter(id);
+    setSelectedId(null);
+  };
+  const closeSpace = () => {
+    setInbox(null);
+    setSpaceFilter('all');
     setSelectedId(null);
   };
   const toggleDone = (id: string) => {
@@ -161,14 +185,24 @@ export default function App() {
         <div className="shell">
           <header className="top">
             <div className="module-head">
-              <h1 className="pick module-name">
-                <label className="sr" htmlFor="module">Módulo</label>
-                <select id="module" value={view} onChange={(event) => go(event.target.value as View)}>
-                  {(Object.keys(VIEW_LABEL) as View[]).map((id) => (
-                    <option key={id} value={id}>{VIEW_LABEL[id]}</option>
-                  ))}
-                </select>
-              </h1>
+              {atHome ? (
+                <h1 className="home-title">Pulso</h1>
+              ) : view === 'hoy' && inbox ? (
+                <div className="inbox-head">
+                  <button type="button" className="text-btn" onClick={closeSpace}>Espacios</button>
+                  <h1 className="inbox-title">{spaces.find((space) => space.id === inbox)?.name}</h1>
+                </div>
+              ) : (
+                <h1 className="pick module-name">
+                  <label className="sr" htmlFor="module">Módulo</label>
+                  <select id="module" value={view} onChange={(event) => go(event.target.value as View)}>
+                    {(Object.keys(VIEW_LABEL) as View[]).map((id) => (
+                      <option key={id} value={id}>{VIEW_LABEL[id]}</option>
+                    ))}
+                  </select>
+                </h1>
+              )}
+              {atHome || (view === 'hoy' && inbox) ? null : (
               <p className="module-note">
                 {view === 'hoy'
                   ? longDate(today)
@@ -180,6 +214,8 @@ export default function App() {
                         ? 'Por área del negocio'
                         : 'Lo que se puede rescatar'}
               </p>
+              )}
+              {atHome || (view === 'hoy' && inbox) ? null : (
               <SpaceSwitch
                 spaces={spaces}
                 value={spaceFilter}
@@ -193,12 +229,13 @@ export default function App() {
                   if (next) setSpaces(next);
                 }}
               />
+              )}
             </div>
             <HeaderTools today={today} taskDates={marked} />
           </header>
           <AlarmWatch />
 
-          {view !== 'papelera' ? (
+          {!atHome && view !== 'papelera' ? (
             <div className="compose">
               <label className="pick">
                 <span className="sr">Marca de la siguiente</span>
@@ -215,7 +252,7 @@ export default function App() {
               </label>
             </div>
           ) : null}
-          {view !== 'papelera' ? (
+          {!atHome && view !== 'papelera' ? (
             <Capture
               placeholder={
                 view === 'ideas'
@@ -232,16 +269,9 @@ export default function App() {
             />
           ) : null}
 
-          {view === 'hoy' ? (
-            <Today
-              items={visibleItems}
-              today={today}
-              selectedId={selectedId}
-              onOpen={setSelectedId}
-              onToggle={toggleDone}
-              onPatch={patchItem}
-              onTrash={trashItem}
-            />
+          {atHome ? <Home spaces={spaces} items={items} onOpen={openSpace} /> : null}
+          {view === 'hoy' && inbox ? (
+            <MailList items={inboxItems} today={today} selectedId={selectedId} onOpen={setSelectedId} onToggle={toggleDone} />
           ) : null}
           {view === 'ideas' ? (
             <Ideas
@@ -311,6 +341,71 @@ export default function App() {
         />
       ) : null}
     </>
+  );
+}
+
+function Home({
+  spaces,
+  items,
+  onOpen,
+}: {
+  spaces: ReturnType<typeof useSpaces>[0];
+  items: Item[];
+  onOpen: (id: SpaceId) => void;
+}) {
+  const open = activeItems(items).filter((item) => item.kind === 'task' && !item.done);
+  return (
+    <section className="home" aria-label="Espacios">
+      <div className="home-grid">
+        {spaces.map((space) => {
+          const count = open.filter((item) => item.spaceId === space.id).length;
+          return (
+            <button key={space.id} type="button" className="home-tile" style={{ ['--tile' as string]: space.color }} onClick={() => onOpen(space.id)}>
+              <span className="home-name">{space.name}</span>
+              <span className="home-count">{count === 1 ? '1 tarea' : `${count} tareas`}</span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function MailList({
+  items,
+  today,
+  selectedId,
+  onOpen,
+  onToggle,
+}: {
+  items: Item[];
+  today: string;
+  selectedId: string | null;
+  onOpen: (id: string) => void;
+  onToggle: (id: string) => void;
+}) {
+  if (items.length === 0) return <p className="empty">Esta lista está vacía. Escribe arriba la primera tarea.</p>;
+  return (
+    <div className="mail-list" aria-label="Lista de tareas">
+      {items.map((item) => {
+        const preview = notePreview(item.note);
+        const when = dueLabel(item.due, today);
+        return (
+          <article key={item.id} className={item.id === selectedId ? 'mail on' : item.done ? 'mail done' : 'mail'}>
+            <button className="check" type="button" role="checkbox" aria-checked={item.done} aria-label={item.done ? `Reabrir ${item.title}` : `Hecha: ${item.title}`} onClick={() => onToggle(item.id)}>
+              {item.done ? '✓' : ''}
+            </button>
+            <button type="button" className="mail-open" onClick={() => onOpen(item.id)}>
+              <span className="mail-top">
+                <strong>{item.title}</strong>
+                {when ? <time className={item.due && item.due < today ? 'due late' : item.due === today ? 'due today' : 'due'}>{when}</time> : null}
+              </span>
+              {preview ? <span className="mail-preview">{preview}</span> : null}
+            </button>
+          </article>
+        );
+      })}
+    </div>
   );
 }
 

@@ -1,4 +1,4 @@
-export const SPACE_IDS = ['credicel', 'fusion', 'personal'] as const;
+export const SPACE_IDS = ['casa', 'fusion', 'credicel', 'carro'] as const;
 
 export type SpaceId = (typeof SPACE_IDS)[number];
 export type SpaceFilter = 'all' | SpaceId;
@@ -13,9 +13,10 @@ export type Space = {
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 
 export const DEFAULT_SPACES: Space[] = [
-  { id: 'credicel', name: 'Credicel', color: '#2563EB', updatedAt: 0 },
+  { id: 'casa', name: 'Casa', color: '#C4A574', updatedAt: 0 },
   { id: 'fusion', name: 'Fusión', color: '#0D9488', updatedAt: 0 },
-  { id: 'personal', name: 'Personal', color: '#7C3AED', updatedAt: 0 },
+  { id: 'credicel', name: 'Credicel', color: '#2563EB', updatedAt: 0 },
+  { id: 'carro', name: 'Carro', color: '#64748B', updatedAt: 0 },
 ];
 
 export function isSpaceId(value: unknown): value is SpaceId {
@@ -61,7 +62,7 @@ export function sameSpaces(left: Space[], right: Space[]): boolean {
   });
 }
 
-/** Los tres espacios siempre existen. Gana el nombre o color con updatedAt más nuevo. */
+/** Los cuatro espacios siempre existen. Gana el nombre o color con updatedAt más nuevo. */
 export function mergeSpaces(local: Space[], remote: Space[] | null): { spaces: Space[]; push: boolean } {
   const map = new Map(DEFAULT_SPACES.map((space) => [space.id, space]));
   for (const space of local.filter(isSpace)) map.set(space.id, newer(map.get(space.id), space));
