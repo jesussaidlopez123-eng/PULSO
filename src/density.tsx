@@ -220,6 +220,7 @@ export function ItemDrawer({
 
   return (
     <aside className="drawer" role="dialog" aria-labelledby="drawer-title">
+      <span className="sheet-handle" aria-hidden="true" />
       <div className="drawer-scroll">
         <header className="drawer-head">
           <p className="kicker">{item.kind === 'idea' ? 'Idea' : 'Tarea'}</p>

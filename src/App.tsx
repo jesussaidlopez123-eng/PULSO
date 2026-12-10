@@ -40,7 +40,9 @@ import { inSpace, withSpaceColor, withSpaceName, type SpaceFilter, type SpaceId 
 import { useSpaceFilter, useSpaces } from './spacesStore';
 import { allowNotifications, canScheduleReminders, syncReminders } from './reminders';
 import { useCloud, useItems } from './store';
+import { CommandPalette, PulseHead, SpacePills } from './chrome';
 import { ItemDrawer, Section, TaskRow } from './density';
+import { accentFor, applyAccent, applyFocus, applyTheme, readFocus, readTheme, type ThemeName } from './theme';
 
 type View = 'hoy' | 'ideas' | 'agenda' | 'orden' | 'papelera';
 
@@ -72,6 +74,9 @@ export default function App() {
   const [nextMark, setNextMark] = useState<MarkId | null>(null);
   const [nextList, setNextList] = useState(false);
   const [inbox, setInbox] = useState<SpaceId | null>(null);
+  const [theme, setTheme] = useState<ThemeName>(() => readTheme());
+  const [focus, setFocus] = useState(() => readFocus());
+  const [paletteOpen, setPaletteOpen] = useState(false);
 
   const visibleItems = useMemo(() => inSpace(items, spaceFilter), [items, spaceFilter]);
   const atHome = view === 'hoy' && inbox == null;
@@ -120,6 +125,36 @@ export default function App() {
   useEffect(() => {
     void syncReminders(items, notes);
   }, [items, notes]);
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
+  useEffect(() => {
+    applyFocus(focus);
+  }, [focus]);
+  useEffect(() => {
+    applyAccent(accentFor(spaceFilter, spaces));
+  }, [spaceFilter, spaces]);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const meta = event.metaKey || event.ctrlKey;
+      const target = event.target;
+      const typing = target instanceof HTMLElement && target.matches('input, textarea, [contenteditable="true"]');
+      if (meta && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setPaletteOpen((open) => !open);
+      }
+      if (!typing && !meta && event.key.toLowerCase() === 'n') {
+        event.preventDefault();
+        const field = document.querySelector<HTMLInputElement>('.capture input');
+        if (field) field.focus();
+        else setPaletteOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  const todayTasks = activeItems(items).filter((item) => item.kind === 'task' && item.due === today && (spaceFilter === 'all' || item.spaceId === spaceFilter));
+  const todayDone = todayTasks.filter((item) => item.done).length;
 
   const add = (title: string) => {
     const kind: ItemKind = view === 'ideas' ? 'idea' : 'task';
@@ -174,16 +209,29 @@ export default function App() {
             </svg>
           </span>
         </div>
-        {(Object.keys(VIEW_LABEL) as View[]).map((id) => (
+        {(Object.keys(VIEW_LABEL) as View[]).slice(0, 2).map((id) => (
           <button key={id} className={view === id ? 'active' : ''} onClick={() => go(id)} aria-label={VIEW_LABEL[id]} title={VIEW_LABEL[id]} aria-current={view === id ? 'page' : undefined}>
             <NavIcon id={id} />
             {id === 'hoy' && openToday > 0 ? <span className="badge">{openToday}</span> : null}
             {id === 'ideas' && ideas.length > 0 ? <span className="badge">{ideas.length}</span> : null}
+          </button>
+        ))}
+        <button type="button" className="nav-plus" aria-label="Nueva tarea" onClick={() => {
+          const field = document.querySelector<HTMLInputElement>('.capture input');
+          if (field) field.focus();
+          else setPaletteOpen(true);
+        }}>+</button>
+        {(Object.keys(VIEW_LABEL) as View[]).slice(2).map((id) => (
+          <button key={id} className={view === id ? 'active' : ''} onClick={() => go(id)} aria-label={VIEW_LABEL[id]} title={VIEW_LABEL[id]} aria-current={view === id ? 'page' : undefined}>
+            <NavIcon id={id} />
             {id === 'papelera' && trash.length > 0 ? <span className="badge">{trash.length}</span> : null}
           </button>
         ))}
         <button className="nav-cloud" onClick={() => setCloudOpen(true)} aria-label={cloud.status === 'live' ? 'En Firebase' : 'Nube'} title={cloud.status === 'live' ? 'En Firebase' : 'Nube'}>
           <NavIcon id="nube" />
+        </button>
+        <button type="button" className="theme-toggle" aria-label={theme === 'dark' ? 'Modo claro' : 'Modo oscuro'} title={theme === 'dark' ? 'Modo claro' : 'Modo oscuro'} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
+          {theme === 'dark' ? '☀' : '☾'}
         </button>
       </nav>
       <main className={selected ? 'app drawer-open' : 'app'}>
@@ -242,6 +290,17 @@ export default function App() {
             </div>
             <HeaderTools today={today} taskDates={marked} />
           </header>
+          {view === 'hoy' ? (
+            <PulseHead
+              title={inbox ? spaces.find((space) => space.id === inbox)?.name ?? 'Pulso del día' : 'Pulso del día'}
+              dateLabel={longDate(today)}
+              done={todayDone}
+              total={todayTasks.length}
+              focus={focus}
+              onFocus={() => setFocus((value) => !value)}
+            />
+          ) : null}
+          {atHome ? null : <SpacePills spaces={spaces} value={spaceFilter} onChange={(next) => (next === 'all' ? closeSpace() : openSpace(next))} />}
           <AlarmWatch />
 
           {!atHome && view !== 'papelera' ? (
@@ -336,6 +395,18 @@ export default function App() {
       </main>
       <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(event) => void onImport(event.target.files?.[0])} />
       {cloudOpen ? <CloudSheet cloud={cloud} onClose={() => setCloudOpen(false)} /> : null}
+      {paletteOpen ? (
+        <CommandPalette
+          items={items}
+          spaces={spaces}
+          onClose={() => setPaletteOpen(false)}
+          onOpen={(id) => setSelectedId(id)}
+          onCreate={add}
+          onSpace={(id) => (id === 'all' ? closeSpace() : openSpace(id))}
+          onView={go}
+          onCloud={() => setCloudOpen(true)}
+        />
+      ) : null}
       {selected ? (
         <ItemDrawer
           item={selected}
