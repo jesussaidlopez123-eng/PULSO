@@ -1,4 +1,4 @@
-export const SPACE_IDS = ['casa', 'fusion', 'credicel', 'carro'] as const;
+export const SPACE_IDS = ['casa', 'fusion', 'credicel', 'prestamos', 'dart', 'lobo'] as const;
 
 export type SpaceId = (typeof SPACE_IDS)[number];
 export type SpaceFilter = 'all' | SpaceId;
@@ -16,7 +16,9 @@ export const DEFAULT_SPACES: Space[] = [
   { id: 'casa', name: 'Casa', color: '#C4A574', updatedAt: 0 },
   { id: 'fusion', name: 'Fusión', color: '#0D9488', updatedAt: 0 },
   { id: 'credicel', name: 'Credicel', color: '#2563EB', updatedAt: 0 },
-  { id: 'carro', name: 'Carro', color: '#64748B', updatedAt: 0 },
+  { id: 'prestamos', name: 'Préstamos', color: '#7C3AED', updatedAt: 0 },
+  { id: 'dart', name: 'Dart', color: '#DB2777', updatedAt: 0 },
+  { id: 'lobo', name: 'Ford Lobo', color: '#475569', updatedAt: 0 },
 ];
 
 export function isSpaceId(value: unknown): value is SpaceId {
@@ -62,7 +64,7 @@ export function sameSpaces(left: Space[], right: Space[]): boolean {
   });
 }
 
-/** Los cuatro espacios siempre existen. Gana el nombre o color con updatedAt más nuevo. */
+/** Estas carpetas siempre existen. Gana el nombre o color con updatedAt más nuevo. */
 export function mergeSpaces(local: Space[], remote: Space[] | null): { spaces: Space[]; push: boolean } {
   const map = new Map(DEFAULT_SPACES.map((space) => [space.id, space]));
   for (const space of local.filter(isSpace)) map.set(space.id, newer(map.get(space.id), space));
