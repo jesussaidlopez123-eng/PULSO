@@ -95,7 +95,7 @@ export function isItem(value: unknown): value is Item {
     (row.checks === undefined || row.checks === null || isCheckList(row.checks)) &&
     (row.info === undefined || typeof row.info === 'string') &&
     (row.images === undefined || row.images === null || isImageList(row.images)) &&
-    (row.spaceId === undefined || row.spaceId === null || isSpaceId(row.spaceId)) &&
+    (row.spaceId === undefined || row.spaceId === null || (typeof row.spaceId === 'string' && /^[a-z0-9_-]{1,40}$/i.test(row.spaceId))) &&
     (row.alarm === undefined || row.alarm === null || isClock(row.alarm)) &&
     (row.amountCents === undefined || (typeof row.amountCents === 'number' && Number.isInteger(row.amountCents) && row.amountCents >= 0)) &&
     (row.payMethod === undefined || row.payMethod === null || row.payMethod === 'efectivo' || row.payMethod === 'transferencia' || row.payMethod === 'tarjeta') &&

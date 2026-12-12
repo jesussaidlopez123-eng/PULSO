@@ -75,6 +75,18 @@ time, .home-count, .section-count, .badge, .due, .count { font-variant-numeric: 
   font-size: 14px;
 }
 .notify-hint { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+.sync-line {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  margin-top: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+}
 .inbox-head { display: flex; flex-direction: column; align-items: flex-start; }
 .home-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .home-tile {
@@ -1081,7 +1093,7 @@ button.row {
     background: color-mix(in srgb, var(--sidebar) 78%, transparent);
     backdrop-filter: blur(18px);
   }
-  .nav .brand, .nav .nav-cloud { display: none; }
+  .nav .brand { display: none; }
   .nav button { width: 44px; min-height: 44px; border-radius: 999px; }
   .space-pills {
     display: flex;

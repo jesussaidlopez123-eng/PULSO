@@ -25,6 +25,7 @@ let app: FirebaseApp | null = null;
 let stopSnapshot: (() => void) | null = null;
 let pushTimer: ReturnType<typeof setTimeout> | null = null;
 let applyingRemote = false;
+let sawSnapshot = false;
 let workspaceId = '';
 
 function emit(status: CloudStatus, detail = '') {
@@ -88,12 +89,12 @@ async function pushSpaces() {
 async function push(items = readItems(), notes = readNotes()) {
   if (!app || !workspaceId || applyingRemote) return;
   const db = getFirestore(app);
-  await setDoc(doc(db, 'pulso', workspaceId), { items, notes, updatedAt: Date.now() });
+  await setDoc(doc(db, 'pulso', workspaceId), { items, notes, updatedAt: Date.now() }, { merge: true });
   await pushSpaces();
 }
 
 function schedulePush() {
-  if (applyingRemote || !app) return;
+  if (!app || !sawSnapshot || applyingRemote) return;
   if (pushTimer) clearTimeout(pushTimer);
   pushTimer = setTimeout(() => {
     pushTimer = null;
@@ -106,6 +107,7 @@ function schedulePush() {
 export async function connect() {
   stopSnapshot?.();
   stopSnapshot = null;
+  sawSnapshot = false;
   const config = activeConfig();
   workspaceId = loadWorkspaceId();
   if (!config) {
@@ -133,6 +135,7 @@ export async function connect() {
         replaceNotes(nextNotes.notes);
         replaceSpaces(nextSpaces.spaces);
         applyingRemote = false;
+        sawSnapshot = true;
         emit('live', 'Lista compartida en Firebase');
         if (next.push || nextNotes.push) {
           void push(next.items, nextNotes.notes).catch((error: unknown) => {
@@ -167,5 +170,9 @@ export function attachCloud() {
   setLocalWriteHook(() => schedulePush());
   setNotesWriteHook(() => schedulePush());
   setSpacesWriteHook(() => schedulePush());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void connect();
+  });
+  window.addEventListener('online', () => void connect());
   void connect();
 }

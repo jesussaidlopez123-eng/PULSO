@@ -266,6 +266,9 @@ export default function App() {
               {atHome ? (
                 <>
                   <h1 className="home-title">Pulso</h1>
+                  <button type="button" className="sync-line" onClick={() => setCloudOpen(true)}>
+                    {cloud.status === 'live' ? 'Celular y laptop unidos' : 'Unir celular y laptop'}
+                  </button>
                   <NotifyButton items={items} notes={notes} />
                 </>
               ) : view === 'hoy' && inbox ? (

@@ -8,6 +8,7 @@ import {
   demoteToIdea,
   dueLabel,
   emptyTrash,
+  isItem,
   mergeItems,
   monthCells,
   openIdeas,
@@ -115,4 +116,12 @@ test('import merges by newest edit and ignores junk', () => {
   const parsed = parseImport({ items: [extra, { title: 'roto' }, null] });
   assert.equal(parsed.length, 1);
   assert.equal(parseImport({ no: true }).length, 0);
+});
+
+test('a task from an older folder still syncs', () => {
+  const item = createItem({ title: 'Vieja', kind: 'task', now: 1, id: 'old' });
+  if (!item) throw new Error('tarea');
+  item.spaceId = 'carro';
+  assert.equal(isItem(item), true);
+  assert.equal(parseImport({ items: [item] }).length, 1);
 });
