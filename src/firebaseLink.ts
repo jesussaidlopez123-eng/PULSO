@@ -156,6 +156,11 @@ export async function connect() {
 
 let attached = false;
 
+export function pulsoClient(): { app: FirebaseApp; workspaceId: string } | null {
+  if (!app || !workspaceId) return null;
+  return { app, workspaceId };
+}
+
 export function attachCloud() {
   if (attached || typeof window === 'undefined') return;
   attached = true;

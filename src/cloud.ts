@@ -23,6 +23,15 @@ service cloud.firestore {
         && (!('spaces' in request.resource.data) || request.resource.data.spaces is list);
       allow list, delete: if false;
     }
+    match /deviceTokens/{id} {
+      allow create, update: if request.auth != null
+        && request.resource.data.keys().hasOnly(['token', 'platform', 'updatedAt', 'workspaceId'])
+        && request.resource.data.token is string
+        && request.resource.data.platform is string
+        && request.resource.data.updatedAt is number
+        && request.resource.data.workspaceId is string;
+      allow read, delete: if false;
+    }
   }
 }`;
 

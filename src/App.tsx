@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { MARKS, addCheck, checkSummary, markLabel, removeCheck, toggleCheck, type CheckItem, type MarkId } from './marks';
 import {
   AREAS,
@@ -41,6 +41,9 @@ import { useSpaceFilter, useSpaces } from './spacesStore';
 import { allowNotifications, canScheduleReminders, syncReminders } from './reminders';
 import { useCloud, useItems } from './store';
 import { CommandPalette, PulseHead, SpacePills } from './chrome';
+import { monthFlow, paymentAlerts, projectPaymentsForMonth, settlePayment, snoozePayment } from './payments';
+import { DayPayMark, FlowBar, PaymentBell, PaymentForm, PaymentPills } from './paymentsUi';
+import { registerDeviceToken } from './fcm';
 import { ItemDrawer, Section, TaskRow } from './density';
 import { accentFor, applyAccent, applyFocus, applyTheme, readFocus, readTheme, type ThemeName } from './theme';
 
@@ -154,7 +157,29 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   const todayTasks = activeItems(items).filter((item) => item.kind === 'task' && item.due === today && (spaceFilter === 'all' || item.spaceId === spaceFilter));
+  const payAlerts = paymentAlerts(visibleItems, today);
+  const [bellOpen, setBellOpen] = useState(false);
   const todayDone = todayTasks.filter((item) => item.done).length;
+  useEffect(() => {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    const key = `pulso.payshown.${today}`;
+    let shown = new Set<string>();
+    try {
+      const parsed: unknown = JSON.parse(localStorage.getItem(key) || '[]');
+      if (Array.isArray(parsed)) shown = new Set(parsed.filter((id) => typeof id === 'string'));
+    } catch {
+      shown = new Set();
+    }
+    const fresh = payAlerts.filter((alert) => !shown.has(alert.id));
+    if (fresh.length === 0) return;
+    const body = fresh.slice(0, 3).map((alert) => alert.title).join(', ');
+    new Notification('Pagos de Pulso', { body });
+    for (const alert of fresh) shown.add(alert.id);
+    localStorage.setItem(key, JSON.stringify([...shown]));
+  }, [payAlerts, today]);
+  useEffect(() => {
+    void registerDeviceToken();
+  }, [cloud.status]);
 
   const add = (title: string) => {
     const kind: ItemKind = view === 'ideas' ? 'idea' : 'task';
@@ -288,7 +313,18 @@ export default function App() {
               />
               )}
             </div>
-            <HeaderTools today={today} taskDates={marked} />
+            <HeaderTools today={today} taskDates={marked}>
+              <PaymentBell
+                alerts={payAlerts}
+                spaces={spaces}
+                open={bellOpen}
+                onToggle={() => setBellOpen((value) => !value)}
+                onPay={(id) => setItems((prev) => settlePayment(prev, id))}
+                onSnooze={(id) => setItems((prev) => snoozePayment(prev, id, addDays(today, 1)))}
+                onNotify={() => void allowNotifications(items, notes).then(() => { void registerDeviceToken(); setBellOpen(true); })}
+                permission={typeof Notification === 'undefined' ? 'unsupported' : Notification.permission}
+              />
+            </HeaderTools>
           </header>
           {view === 'hoy' ? (
             <PulseHead
@@ -359,6 +395,10 @@ export default function App() {
               selected={agendaDate}
               openedId={selectedId}
               marked={marked}
+              spaces={spaces}
+              spaceId={spaceFilter === 'all' ? null : spaceFilter}
+              onSavePayment={(item) => setItems((prev) => [item, ...prev])}
+              onPay={(id) => setItems((prev) => settlePayment(prev, id))}
               onCursor={setCursor}
               onSelect={setAgendaDate}
               onOpen={setSelectedId}
@@ -594,6 +634,10 @@ function Agenda({
   selected,
   openedId,
   marked,
+  spaces,
+  spaceId,
+  onSavePayment,
+  onPay,
   onCursor,
   onSelect,
   onOpen,
@@ -607,6 +651,10 @@ function Agenda({
   selected: string;
   openedId: string | null;
   marked: Set<string>;
+  spaces: ReturnType<typeof useSpaces>[0];
+  spaceId: string | null;
+  onSavePayment: (item: Item) => void;
+  onPay: (id: string) => void;
   onCursor: (next: { year: number; month: number }) => void;
   onSelect: (date: string) => void;
   onOpen: (id: string) => void;
@@ -616,13 +664,18 @@ function Agenda({
 }) {
   const cells = monthCells(cursor.year, cursor.month);
   const dayItems = tasksOnDate(items, selected);
+  const payments = projectPaymentsForMonth(items, cursor.year, cursor.month + 1, today);
+  const flow = monthFlow(payments);
+  const [payForm, setPayForm] = useState(false);
   const title = new Intl.DateTimeFormat('es-MX', { month: 'long', year: 'numeric' }).format(new Date(cursor.year, cursor.month, 1));
   const shift = (delta: number) => {
     const date = new Date(cursor.year, cursor.month + delta, 1);
     onCursor({ year: date.getFullYear(), month: date.getMonth() });
   };
+  const colorFor = (id: string | null) => spaces.find((space) => space.id === id)?.color ?? 'var(--ws-accent)';
   return (
     <>
+      <FlowBar paid={flow.paid} pending={flow.pending} projected={flow.projected} total={flow.total} />
       <div className="month-head">
         <button className="icon-btn" aria-label="Mes anterior" onClick={() => shift(-1)}>‹</button>
         <strong>{title}</strong>
@@ -645,6 +698,7 @@ function Agenda({
           >
             {date ? Number(date.slice(-2)) : ''}
             {date && marked.has(date) ? <small /> : null}
+            {date ? <DayPayMark rows={payments.filter((row) => row.date === date)} colorFor={colorFor} /> : null}
           </button>
         ))}
       </div>
@@ -653,7 +707,21 @@ function Agenda({
           {selected === today ? 'Hoy' : selected === addDays(today, 1) ? 'Mañana' : selected}
           {dayItems.length > 0 ? <span className="section-count">{dayItems.length}</span> : null}
         </h2>
-        {dayItems.length === 0 ? <p className="empty">Este día está libre.</p> : (
+        <button type="button" className="text-btn" onClick={() => setPayForm((value) => !value)}>+ Pago recurrente</button>
+        {payForm ? (
+          <PaymentForm
+            date={selected}
+            spaces={spaces}
+            spaceId={spaceId}
+            onCancel={() => setPayForm(false)}
+            onSave={(item) => {
+              onSavePayment(item);
+              setPayForm(false);
+            }}
+          />
+        ) : null}
+        <PaymentPills rows={payments.filter((row) => row.date === selected)} spaces={spaces} onOpen={onOpen} onPay={onPay} />
+        {dayItems.length === 0 && payments.every((row) => row.date !== selected) ? <p className="empty">Este día está libre.</p> : dayItems.length === 0 ? null : (
           <div className="list">
             {dayItems.map((item) => (
               <TaskRow key={item.id} item={item} today={today} selected={item.id === openedId} onOpen={onOpen} onToggle={onToggle} onPatch={onPatch} onTrash={onTrash} />
@@ -1018,12 +1086,13 @@ function CloudSheet({
   );
 }
 
-function HeaderTools({ today, taskDates }: { today: string; taskDates: Set<string> }) {
+function HeaderTools({ today, taskDates, children }: { today: string; taskDates: Set<string>; children?: ReactNode }) {
   const [calcOpen, setCalcOpen] = useState(false);
   const [almanacOpen, setAlmanacOpen] = useState(false);
   return (
     <div className="header-side">
       <div className="tools">
+        {children}
         <button className="tool-btn" type="button" aria-label="Almanaque" aria-expanded={almanacOpen} onClick={() => setAlmanacOpen((open) => !open)}>
           <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
             <rect x="4" y="5" width="16" height="15" rx="2" fill="none" stroke="currentColor" strokeWidth="1.7" />

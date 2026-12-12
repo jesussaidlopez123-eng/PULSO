@@ -879,6 +879,44 @@ button.row {
   font-size: 13px;
 }
 .photo-grid { margin-top: 12px; }
+.flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; }
+.flow div { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.flow span { color: var(--muted); font-size: 11px; }
+.flow strong { font-size: 14px; font-variant-numeric: tabular-nums; }
+.pay-mark { display: grid; justify-items: center; gap: 1px; }
+.pay-sum { font-size: 9px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pay-dots { display: flex; gap: 2px; }
+.pay-dots i { width: 4px; height: 4px; border-radius: 99px; }
+.pay-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.pay-pill { display: flex; align-items: center; gap: 8px; }
+.pay-pill > button:first-child { flex: 1; display: flex; align-items: center; gap: 8px; min-height: 40px; border: 0; background: var(--hover); border-radius: 999px; padding: 0 12px; text-align: left; }
+.pay-pill i { width: 8px; height: 8px; border-radius: 99px; }
+.pay-pill.tone-paid > button:first-child { background: rgba(22, 163, 74, 0.16); }
+.pay-pill.tone-soon > button:first-child { background: rgba(217, 119, 6, 0.2); }
+.pay-pill.tone-overdue > button:first-child { background: rgba(220, 38, 38, 0.2); }
+.pay-pill.tone-projected > button:first-child { background: transparent; border: 1px dashed var(--line); }
+.pay-pill em { color: var(--muted); font-size: 12px; font-style: normal; }
+.pay-form { display: grid; gap: 8px; margin: 8px 0 12px; }
+.pay-form input, .anchor input { width: 100%; border: 1px solid var(--line); border-radius: 12px; background: var(--field); padding: 10px 12px; font-size: 16px; }
+.anchor { display: grid; gap: 4px; color: var(--muted); font-size: 13px; }
+.bell { position: relative; }
+.bell .tool-btn { position: relative; }
+.bell-panel {
+  position: absolute;
+  right: 0;
+  top: 48px;
+  z-index: 12;
+  width: min(320px, 86vw);
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  backdrop-filter: blur(18px);
+  box-shadow: var(--shadow);
+}
+.bell-panel h3 { margin: 8px 0 4px; font-size: 12px; color: var(--muted); font-weight: 600; }
+.bell-panel article { display: grid; gap: 4px; padding: 8px 0; border-top: 1px solid var(--line); }
+.day { min-height: 52px; }
 
 @media (max-width: 879px) {
   .app { padding: 14px 12px calc(20px + env(safe-area-inset-bottom)); }

@@ -70,7 +70,7 @@ watchReminderReplies();
 
 export async function syncReminders(items: Item[], notes: DayNote[]): Promise<void> {
   if (!('serviceWorker' in navigator) || !('Notification' in window)) return;
-  const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' });
+  const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js', { scope: '/', updateViaCache: 'none' });
   if (Notification.permission !== 'granted') return;
   const ready = registration.active ? registration : await navigator.serviceWorker.ready;
   ready.active?.postMessage({ type: 'pulso-reminders', reminders: collectReminders(items, notes) });

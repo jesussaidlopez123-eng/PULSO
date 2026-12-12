@@ -12,6 +12,19 @@ self.addEventListener('message', (event) => {
   event.waitUntil(scheduleReminders(data.reminders));
 });
 
+self.addEventListener('push', (event) => {
+  let title = 'Pulso';
+  let body = '';
+  try {
+    const payload = event.data ? event.data.json() : {};
+    title = payload.notification?.title || payload.data?.title || title;
+    body = payload.notification?.body || payload.data?.body || '';
+  } catch {
+    body = '';
+  }
+  event.waitUntil(self.registration.showNotification(title, { body, lang: 'es' }));
+});
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   event.waitUntil(focusPulso());

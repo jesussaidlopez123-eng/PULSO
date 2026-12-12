@@ -11,7 +11,9 @@ export const AREAS = [
 ] as const;
 
 export type AreaId = (typeof AREAS)[number]['id'];
-export type ItemKind = 'task' | 'idea';
+export type ItemKind = 'task' | 'idea' | 'payment';
+export type PayMethod = 'efectivo' | 'transferencia' | 'tarjeta';
+export type PayRecurrence = 'weekly' | 'biweekly' | 'semimonthly' | 'monthly' | 'bimonthly';
 
 export type Item = {
   id: string;
@@ -31,6 +33,15 @@ export type Item = {
   spaceId?: string | null;
   /** Hora local HH:MM. Suena el día de `due`, o el próximo día si no hay fecha. */
   alarm?: string | null;
+  amountCents?: number;
+  payMethod?: PayMethod | null;
+  recurrence?: PayRecurrence | null;
+  anchorDay?: number | null;
+  notifyDaysBefore?: number[] | null;
+  notifiedOffsets?: string[] | null;
+  seriesId?: string | null;
+  spawnedNextId?: string | null;
+  snoozeUntil?: string | null;
 };
 
 export type ImageRef = { id: string; name: string };
@@ -71,7 +82,7 @@ export function isItem(value: unknown): value is Item {
   return (
     typeof row.id === 'string' &&
     row.id.length > 0 &&
-    (row.kind === 'task' || row.kind === 'idea') &&
+    (row.kind === 'task' || row.kind === 'idea' || row.kind === 'payment') &&
     typeof row.title === 'string' &&
     typeof row.note === 'string' &&
     (row.areaId === null || isAreaId(row.areaId)) &&
@@ -85,7 +96,16 @@ export function isItem(value: unknown): value is Item {
     (row.info === undefined || typeof row.info === 'string') &&
     (row.images === undefined || row.images === null || isImageList(row.images)) &&
     (row.spaceId === undefined || row.spaceId === null || isSpaceId(row.spaceId)) &&
-    (row.alarm === undefined || row.alarm === null || isClock(row.alarm))
+    (row.alarm === undefined || row.alarm === null || isClock(row.alarm)) &&
+    (row.amountCents === undefined || (typeof row.amountCents === 'number' && Number.isInteger(row.amountCents) && row.amountCents >= 0)) &&
+    (row.payMethod === undefined || row.payMethod === null || row.payMethod === 'efectivo' || row.payMethod === 'transferencia' || row.payMethod === 'tarjeta') &&
+    (row.recurrence === undefined || row.recurrence === null || row.recurrence === 'weekly' || row.recurrence === 'biweekly' || row.recurrence === 'semimonthly' || row.recurrence === 'monthly' || row.recurrence === 'bimonthly') &&
+    (row.anchorDay === undefined || row.anchorDay === null || (typeof row.anchorDay === 'number' && row.anchorDay >= 1 && row.anchorDay <= 31)) &&
+    (row.notifyDaysBefore === undefined || row.notifyDaysBefore === null || (Array.isArray(row.notifyDaysBefore) && row.notifyDaysBefore.every((day) => typeof day === 'number' && day >= 0 && day <= 60))) &&
+    (row.notifiedOffsets === undefined || row.notifiedOffsets === null || (Array.isArray(row.notifiedOffsets) && row.notifiedOffsets.every((key) => typeof key === 'string'))) &&
+    (row.seriesId === undefined || row.seriesId === null || typeof row.seriesId === 'string') &&
+    (row.spawnedNextId === undefined || row.spawnedNextId === null || typeof row.spawnedNextId === 'string') &&
+    (row.snoozeUntil === undefined || row.snoozeUntil === null || (typeof row.snoozeUntil === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(row.snoozeUntil)))
   );
 }
 
