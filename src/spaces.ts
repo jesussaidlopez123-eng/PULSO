@@ -1,4 +1,4 @@
-export const SPACE_IDS = ['casa', 'fusion', 'credicel', 'prestamos', 'dart', 'lobo'] as const;
+export const SPACE_IDS = ['casa', 'fusion', 'credicel', 'prestamos', 'dart', 'lobo', 'reparaciones'] as const;
 
 export type SpaceId = (typeof SPACE_IDS)[number];
 export type SpaceFilter = 'all' | SpaceId;
@@ -19,6 +19,7 @@ export const DEFAULT_SPACES: Space[] = [
   { id: 'prestamos', name: 'Préstamos', color: '#7C3AED', updatedAt: 0 },
   { id: 'dart', name: 'Dart', color: '#DB2777', updatedAt: 0 },
   { id: 'lobo', name: 'Ford Lobo', color: '#475569', updatedAt: 0 },
+  { id: 'reparaciones', name: 'Reparaciones', color: '#0284C7', updatedAt: 0 },
 ];
 
 export function isSpaceId(value: unknown): value is SpaceId {

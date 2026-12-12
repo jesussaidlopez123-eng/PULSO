@@ -22,7 +22,7 @@ test('the folders survive and the newer name wins', () => {
 test('a missing cloud list uploads the defaults and the filter stays local', () => {
   const created = mergeSpaces(DEFAULT_SPACES, null);
   assert.equal(created.push, true);
-  assert.deepEqual(created.spaces.map((space) => space.id), ['casa', 'fusion', 'credicel', 'prestamos', 'dart', 'lobo']);
+  assert.deepEqual(created.spaces.map((space) => space.id), ['casa', 'fusion', 'credicel', 'prestamos', 'dart', 'lobo', 'reparaciones']);
   const rows = [{ id: 'a', spaceId: 'fusion' }, { id: 'b', spaceId: null }, { id: 'c' }];
   assert.deepEqual(inSpace(rows, 'all').map((row) => row.id), ['a', 'b', 'c']);
   assert.deepEqual(inSpace(rows, 'fusion').map((row) => row.id), ['a']);
