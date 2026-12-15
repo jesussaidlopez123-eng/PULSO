@@ -47,9 +47,11 @@ import { registerDeviceToken } from './fcm';
 import { ItemDrawer, Section, TaskRow } from './density';
 import { accentFor, applyAccent, applyFocus, applyTheme, readFocus, readTheme, type ThemeName } from './theme';
 
-type View = 'hoy' | 'ideas' | 'agenda' | 'orden' | 'papelera';
+type View = 'panel' | 'hoy' | 'ideas' | 'agenda' | 'orden' | 'papelera';
+type DeskFolder = SpaceId | 'azar';
 
 const VIEW_LABEL: Record<View, string> = {
+  panel: 'Carpetas',
   hoy: 'Tareas',
   ideas: 'Ideas',
   agenda: 'Agenda',
@@ -57,12 +59,15 @@ const VIEW_LABEL: Record<View, string> = {
   papelera: 'Papelera',
 };
 
+const NAV_VIEWS: Array<Exclude<View, 'panel'>> = ['hoy', 'ideas', 'agenda', 'orden', 'papelera'];
+
 export default function App() {
   const [items, setItems] = useItems();
   const [notes] = useNotes();
   const [spaces, setSpaces] = useSpaces();
   const [spaceFilter, setSpaceFilter] = useSpaceFilter();
-  const [view, setView] = useState<View>('hoy');
+  const [view, setView] = useState<View>('panel');
+  const wide = useWide();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [area, setArea] = useState<AreaId | 'none'>('ventas');
   const today = dateKey();
@@ -77,12 +82,14 @@ export default function App() {
   const [nextMark, setNextMark] = useState<MarkId | null>(null);
   const [nextList, setNextList] = useState(false);
   const [inbox, setInbox] = useState<SpaceId | null>(null);
+  const [deskFolder, setDeskFolder] = useState<DeskFolder>('azar');
   const [theme, setTheme] = useState<ThemeName>(() => readTheme());
   const [focus, setFocus] = useState(() => readFocus());
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   const visibleItems = useMemo(() => inSpace(items, spaceFilter), [items, spaceFilter]);
-  const atHome = view === 'hoy' && inbox == null;
+  const atHome = view === 'panel';
+  const pane = atHome && wide;
   const inboxItems = useMemo(() => {
     if (!inbox) return [];
     return activeItems(items)
@@ -99,10 +106,17 @@ export default function App() {
   const go = (next: View) => {
     setView(next);
     setSelectedId(null);
-    if (next === 'hoy') {
+    if (next === 'hoy' || next === 'panel') {
       setInbox(null);
-      setSpaceFilter('all');
+      setSpaceFilter(next === 'panel' && deskFolder !== 'azar' ? deskFolder : 'all');
     }
+  };
+  const pickFolder = (id: DeskFolder) => {
+    setView('panel');
+    setInbox(null);
+    setDeskFolder(id);
+    setSpaceFilter(id === 'azar' ? 'all' : id);
+    setSelectedId(null);
   };
   const openSpace = (id: SpaceId) => {
     setView('hoy');
@@ -111,6 +125,7 @@ export default function App() {
     setSelectedId(null);
   };
   const closeSpace = () => {
+    setView('panel');
     setInbox(null);
     setSpaceFilter('all');
     setSelectedId(null);
@@ -184,8 +199,11 @@ export default function App() {
 
   const add = (title: string) => {
     const kind: ItemKind = view === 'ideas' ? 'idea' : 'task';
-    const due = view === 'hoy' ? today : view === 'agenda' ? agendaDate : null;
+    const due = view === 'hoy' || view === 'panel' ? today : view === 'agenda' ? agendaDate : null;
     const areaId = view === 'orden' && area !== 'none' ? area : null;
+    const spaceId = view === 'panel'
+      ? deskFolder === 'azar' ? null : deskFolder
+      : spaceFilter === 'all' ? null : spaceFilter;
     const item = createItem({
       title,
       kind,
@@ -193,7 +211,7 @@ export default function App() {
       areaId,
       mark: nextMark,
       checks: nextList ? [] : null,
-      spaceId: spaceFilter === 'all' ? null : spaceFilter,
+      spaceId,
     });
     if (!item) return;
     setItems((prev) => [item, ...prev]);
@@ -227,15 +245,15 @@ export default function App() {
   return (
     <>
       <nav className="nav" aria-label="Módulos">
-        <div className="brand">
+        <button type="button" className={view === 'panel' ? 'brand-hit active' : 'brand-hit'} aria-label="Carpetas" title="Carpetas" aria-current={view === 'panel' ? 'page' : undefined} onClick={() => go('panel')}>
           <span className="mark" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 18 18">
               <circle cx="9" cy="9" r="3" fill="#10241a" />
               <circle cx="9" cy="9" r="6.5" fill="none" stroke="#10241a" strokeWidth="1.4" />
             </svg>
           </span>
-        </div>
-        {(Object.keys(VIEW_LABEL) as View[]).slice(0, 2).map((id) => (
+        </button>
+        {NAV_VIEWS.slice(0, 2).map((id) => (
           <button key={id} className={view === id ? 'active' : ''} onClick={() => go(id)} aria-label={VIEW_LABEL[id]} title={VIEW_LABEL[id]} aria-current={view === id ? 'page' : undefined}>
             <NavIcon id={id} />
             {id === 'hoy' && openToday > 0 ? <span className="badge">{openToday}</span> : null}
@@ -247,7 +265,7 @@ export default function App() {
           if (field) field.focus();
           else setPaletteOpen(true);
         }}>+</button>
-        {(Object.keys(VIEW_LABEL) as View[]).slice(2).map((id) => (
+        {NAV_VIEWS.slice(2).map((id) => (
           <button key={id} className={view === id ? 'active' : ''} onClick={() => go(id)} aria-label={VIEW_LABEL[id]} title={VIEW_LABEL[id]} aria-current={view === id ? 'page' : undefined}>
             <NavIcon id={id} />
             {id === 'papelera' && trash.length > 0 ? <span className="badge">{trash.length}</span> : null}
@@ -260,7 +278,7 @@ export default function App() {
           {theme === 'dark' ? '☀' : '☾'}
         </button>
       </nav>
-      <main className={selected ? 'app drawer-open' : 'app'}>
+      <main className={selected && !pane ? 'app drawer-open' : 'app'}>
         <div className="shell">
           <header className="top">
             <div className="module-head">
@@ -382,16 +400,38 @@ export default function App() {
               <div className="home-phone">
                 <Home spaces={spaces} items={items} onOpen={openSpace} />
               </div>
-              <DeskBoard
-                spaces={spaces}
-                items={items}
-                today={today}
-                mixSeed={mixSeed}
-                onMix={() => setMixSeed((value) => value + 1)}
-                onOpenSpace={openSpace}
-                onOpenItem={setSelectedId}
-              />
+              {wide ? (
+                <DeskBoard
+                  spaces={spaces}
+                  items={items}
+                  today={today}
+                  mixSeed={mixSeed}
+                  folder={deskFolder}
+                  selected={selected}
+                  onMix={() => setMixSeed((value) => value + 1)}
+                  onFolder={pickFolder}
+                  onOpenItem={setSelectedId}
+                  onToggle={toggleDone}
+                  onAdd={add}
+                  onCloseItem={() => setSelectedId(null)}
+                  onChange={(patch) => selected && setItems((prev) => updateItem(prev, selected.id, patch))}
+                  onPromote={() => selected && setItems((prev) => promoteIdea(prev, selected.id))}
+                  onDemote={() => selected && setItems((prev) => demoteToIdea(prev, selected.id))}
+                  onTrash={() => selected && trashItem(selected.id)}
+                />
+              ) : null}
             </>
+          ) : null}
+          {view === 'hoy' && !inbox ? (
+            <Today
+              items={visibleItems}
+              today={today}
+              selectedId={selectedId}
+              onOpen={setSelectedId}
+              onToggle={toggleDone}
+              onPatch={patchItem}
+              onTrash={trashItem}
+            />
           ) : null}
           {view === 'hoy' && inbox ? (
             <MailList items={inboxItems} today={today} selectedId={selectedId} onOpen={setSelectedId} onToggle={toggleDone} />
@@ -461,12 +501,18 @@ export default function App() {
           onClose={() => setPaletteOpen(false)}
           onOpen={(id) => setSelectedId(id)}
           onCreate={add}
-          onSpace={(id) => (id === 'all' ? closeSpace() : openSpace(id))}
+          onSpace={(id) => {
+            if (id === 'all') {
+              if (view === 'panel') pickFolder('azar');
+              else closeSpace();
+            } else if (view === 'panel') pickFolder(id);
+            else openSpace(id);
+          }}
           onView={go}
           onCloud={() => setCloudOpen(true)}
         />
       ) : null}
-      {selected ? (
+      {selected && !pane ? (
         <ItemDrawer
           item={selected}
           today={today}
@@ -481,6 +527,17 @@ export default function App() {
       ) : null}
     </>
   );
+}
+
+function useWide() {
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 880px)').matches);
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 880px)');
+    const sync = () => setWide(media.matches);
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
+  return wide;
 }
 
 function shuffleItems(rows: Item[], seed: number): Item[] {
@@ -501,33 +558,57 @@ function DeskBoard({
   items,
   today,
   mixSeed,
+  folder,
+  selected,
   onMix,
-  onOpenSpace,
+  onFolder,
   onOpenItem,
+  onToggle,
+  onAdd,
+  onCloseItem,
+  onChange,
+  onPromote,
+  onDemote,
+  onTrash,
 }: {
   spaces: ReturnType<typeof useSpaces>[0];
   items: Item[];
   today: string;
   mixSeed: number;
+  folder: DeskFolder;
+  selected: Item | null;
   onMix: () => void;
-  onOpenSpace: (id: SpaceId) => void;
+  onFolder: (id: DeskFolder) => void;
   onOpenItem: (id: string) => void;
+  onToggle: (id: string) => void;
+  onAdd: (title: string) => void;
+  onCloseItem: () => void;
+  onChange: (patch: Partial<Item>) => void;
+  onPromote: () => void;
+  onDemote: () => void;
+  onTrash: () => void;
 }) {
   const pending = activeItems(items).filter((item) => (item.kind === 'task' || item.kind === 'payment') && !item.done);
-  const board = todayBoard(items, today);
-  const focus = [...board.overdue, ...board.today];
   const mixed = shuffleItems(pending, mixSeed);
-  const spaceName = (id: string | null | undefined) => spaces.find((space) => space.id === id)?.name ?? '';
-  const spaceColor = (id: string | null | undefined) => spaces.find((space) => space.id === id)?.color;
+  const folderItems = activeItems(items)
+    .filter((item) => item.kind === 'task' && item.spaceId === folder)
+    .sort((a, b) => Number(a.done) - Number(b.done) || b.updatedAt - a.updatedAt);
+  const listed = folder === 'azar' ? mixed : folderItems;
+  const current = spaces.find((space) => space.id === folder);
   return (
-    <section className="desk-board" aria-label="Panel de la computadora">
-      <div className="desk-col">
+    <section className={selected ? 'desk-board open' : 'desk-board'} aria-label="Carpetas">
+      <div className="desk-col folders">
         <h2>Carpetas</h2>
         <div className="desk-folders">
+          <button type="button" className={folder === 'azar' ? 'desk-folder on' : 'desk-folder'} onClick={() => onFolder('azar')}>
+            <span className="space-dot" style={{ background: 'var(--accent)' }} />
+            <span>Al azar</span>
+            <b>{pending.length}</b>
+          </button>
           {spaces.map((space) => {
             const count = pending.filter((item) => item.kind === 'task' && item.spaceId === space.id).length;
             return (
-              <button key={space.id} type="button" className="desk-folder" onClick={() => onOpenSpace(space.id)}>
+              <button key={space.id} type="button" className={folder === space.id ? 'desk-folder on' : 'desk-folder'} onClick={() => onFolder(space.id)}>
                 <span className="space-dot" style={{ background: space.color }} />
                 <span>{space.name}</span>
                 <b>{count}</b>
@@ -536,32 +617,45 @@ function DeskBoard({
           })}
         </div>
       </div>
-      <div className="desk-col">
-        <h2>Para hoy</h2>
-        {focus.length === 0 ? <p className="lede">Nada vence hoy.</p> : focus.map((item) => (
-          <button key={item.id} type="button" className="desk-row" onClick={() => onOpenItem(item.id)}>
-            <span className="space-dot" style={{ background: spaceColor(item.spaceId) ?? 'transparent' }} />
-            <span className="desk-row-text">
-              <strong>{item.title}</strong>
-              <small>{item.due && item.due < today ? 'Atrasada' : 'Hoy'}{spaceName(item.spaceId) ? ` · ${spaceName(item.spaceId)}` : ''}</small>
-            </span>
-          </button>
-        ))}
-      </div>
-      <div className="desk-col">
+      <div className="desk-col list">
         <div className="desk-col-head">
-          <h2>Al azar</h2>
-          <button type="button" className="text-btn" onClick={onMix}>Mezclar</button>
+          <h2>{folder === 'azar' ? 'Al azar' : current?.name ?? 'Carpeta'}</h2>
+          {folder === 'azar' ? <button type="button" className="text-btn" onClick={onMix}>Mezclar</button> : null}
         </div>
-        {mixed.length === 0 ? <p className="lede">No hay pendientes escondidos.</p> : mixed.map((item) => (
-          <button key={item.id} type="button" className="desk-row" onClick={() => onOpenItem(item.id)}>
-            <span className="space-dot" style={{ background: spaceColor(item.spaceId) ?? 'transparent' }} />
-            <span className="desk-row-text">
-              <strong>{item.title}</strong>
-              <small>{spaceName(item.spaceId) || 'Sin carpeta'}{item.due ? ` · ${dueLabel(item.due, today)}` : ''}</small>
-            </span>
-          </button>
-        ))}
+        <Capture placeholder={folder === 'azar' ? 'Nueva tarea' : `Nueva en ${current?.name ?? 'esta carpeta'}`} onAdd={onAdd} />
+        {listed.length === 0 ? (
+          <p className="lede">{folder === 'azar' ? 'No hay pendientes escondidos.' : 'Esta carpeta está vacía.'}</p>
+        ) : folder === 'azar' ? (
+          mixed.map((item) => (
+            <button key={item.id} type="button" className={item.id === selected?.id ? 'desk-row on' : 'desk-row'} onClick={() => onOpenItem(item.id)}>
+              <span className="space-dot" style={{ background: spaces.find((space) => space.id === item.spaceId)?.color ?? 'transparent' }} />
+              <span className="desk-row-text">
+                <strong>{item.title}</strong>
+                <small>{spaces.find((space) => space.id === item.spaceId)?.name || 'Sin carpeta'}{item.due ? ` · ${dueLabel(item.due, today)}` : ''}</small>
+              </span>
+            </button>
+          ))
+        ) : (
+          <MailList items={folderItems} today={today} selectedId={selected?.id ?? null} onOpen={onOpenItem} onToggle={onToggle} />
+        )}
+      </div>
+      <div className="desk-col reader">
+        {selected ? (
+          <ItemDrawer
+            item={selected}
+            today={today}
+            spaces={spaces}
+            variant="pane"
+            onClose={onCloseItem}
+            onChange={onChange}
+            onToggle={() => onToggle(selected.id)}
+            onPromote={onPromote}
+            onDemote={onDemote}
+            onTrash={onTrash}
+          />
+        ) : (
+          <p className="lede">Elige un pendiente para verlo aquí.</p>
+        )}
       </div>
     </section>
   );
@@ -944,7 +1038,7 @@ function Papelera({
   );
 }
 
-function NavIcon({ id }: { id: View | 'nube' }) {
+function NavIcon({ id }: { id: Exclude<View, 'panel'> | 'nube' }) {
   const common = { width: 22, height: 22, viewBox: '0 0 24 24', 'aria-hidden': true as const, fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   if (id === 'hoy') {
     return (

@@ -80,7 +80,7 @@ export function SpacePills({
   );
 }
 
-type ViewId = 'hoy' | 'ideas' | 'agenda' | 'orden' | 'papelera';
+type ViewId = 'panel' | 'hoy' | 'ideas' | 'agenda' | 'orden' | 'papelera';
 
 export function CommandPalette({
   items,
@@ -115,6 +115,7 @@ export function CommandPalette({
     rows.push({ id: 'all', label: 'Espacio Todos', run: () => onSpace('all') });
     for (const space of spaces) rows.push({ id: space.id, label: space.name, run: () => onSpace(space.id as SpaceId) });
     rows.push(
+      { id: 'panel', label: 'Ir a Carpetas', run: () => onView('panel') },
       { id: 'hoy', label: 'Ir a Tareas', run: () => onView('hoy') },
       { id: 'ideas', label: 'Ir a Ideas', run: () => onView('ideas') },
       { id: 'agenda', label: 'Ir a Agenda', run: () => onView('agenda') },

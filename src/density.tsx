@@ -154,6 +154,7 @@ export function ItemDrawer({
   item,
   today,
   spaces,
+  variant = 'drawer',
   onClose,
   onChange,
   onToggle,
@@ -164,6 +165,7 @@ export function ItemDrawer({
   item: Item;
   today: string;
   spaces: Space[];
+  variant?: 'drawer' | 'pane';
   onClose: () => void;
   onChange: (patch: Partial<Item>) => void;
   onToggle: () => void;
@@ -219,7 +221,7 @@ export function ItemDrawer({
   const toggleMenu = (next: 'space' | 'area' | 'mark') => setMenu((current) => (current === next ? null : next));
 
   return (
-    <aside className="drawer" role="dialog" aria-labelledby="drawer-title">
+    <aside className={variant === 'pane' ? 'drawer item-pane' : 'drawer'} role={variant === 'pane' ? 'region' : 'dialog'} aria-labelledby="drawer-title">
       <span className="sheet-handle" aria-hidden="true" />
       <div className="drawer-scroll">
         <header className="drawer-head">

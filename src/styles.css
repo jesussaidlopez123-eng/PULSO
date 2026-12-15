@@ -92,13 +92,16 @@ time, .home-count, .section-count, .badge, .due, .count { font-variant-numeric: 
 .desk-board { display: none; }
 .desk-col {
   min-width: 0;
-  max-height: calc(100vh - 210px);
+  min-height: 0;
   overflow: auto;
   padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
+  border-right: 1px solid var(--line);
   background: var(--card);
 }
+.desk-col:last-child { border-right: 0; }
+.desk-col.reader { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.desk-col.reader .lede { padding: 24px 18px; }
+.desk-col.list .capture { margin: 0 0 10px; }
 .desk-col h2 { margin: 0; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
 .desk-col-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .desk-folders { display: grid; gap: 6px; margin-top: 8px; }
@@ -115,11 +118,13 @@ time, .home-count, .section-count, .badge, .due, .count { font-variant-numeric: 
   text-align: left;
   color: var(--ink);
 }
-.desk-folder:hover, .desk-row:hover { background: var(--hover); }
+.desk-folder:hover, .desk-row:hover, .desk-folder.on, .desk-row.on { background: var(--hover); }
 .desk-folder b { margin-left: auto; color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
 .desk-row-text { min-width: 0; display: grid; }
 .desk-row-text strong { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .desk-row-text small { color: var(--muted); font-size: 12px; }
+.item-pane .sheet-handle { display: none; }
+.item-pane .drawer-title { font-size: 22px; }
 .home-tile {
   min-height: 148px;
   padding: 16px;
@@ -698,11 +703,15 @@ button.row {
   border-radius: 28px;
   box-shadow: var(--shadow);
 }
-.nav .brand {
+.nav .brand, .nav .brand-hit {
   align-items: center;
   justify-content: center;
   padding: 0 0 8px;
+  min-height: 48px;
+  background: transparent;
 }
+.nav .brand-hit.active { color: var(--accent-ink); background: transparent; }
+.nav .brand-hit.active .mark { box-shadow: 0 0 0 2px var(--ink); }
 .nav button {
   min-height: 48px;
   border-radius: 14px;
@@ -809,6 +818,18 @@ button.row {
   backdrop-filter: blur(18px);
   border-left: 1px solid var(--line);
   animation: drawer-in 180ms var(--ease);
+}
+.drawer.item-pane {
+  position: relative;
+  inset: auto;
+  z-index: 1;
+  width: auto;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  backdrop-filter: none;
+  animation: none;
 }
 .sheet-handle { display: none; }
 @keyframes drawer-in {
@@ -1006,8 +1027,17 @@ button.row {
 
 @media (min-width: 880px) {
   .home-phone { display: none; }
-  .desk-board { display: grid; grid-template-columns: minmax(180px, 0.8fr) minmax(0, 1.1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
-  .shell:has(.desk-board) { width: min(1180px, 100%); }
+  .desk-board {
+    display: grid;
+    grid-template-columns: 220px minmax(260px, 1fr) minmax(340px, 1.15fr);
+    align-items: stretch;
+    min-height: calc(100vh - 168px);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    overflow: hidden;
+    background: var(--card);
+  }
+  .shell:has(.desk-board) { width: min(1280px, 100%); }
   .nav { padding: 22px 10px; gap: 8px; }
   .app { padding: 32px 28px 48px; }
   .home-tile { min-height: 180px; }
@@ -1025,6 +1055,7 @@ button.row {
   .dock-btn { width: 32px; height: 32px; }
   .dock-text { min-height: 32px; }
   .drawer { left: auto; width: 480px; }
+  .drawer.item-pane { width: auto; height: 100%; inset: auto; position: relative; }
   .backdrop { left: var(--side); align-items: center; justify-items: center; }
   .sheet { width: min(560px, calc(100% - 48px)); border-radius: 22px; }
 }
@@ -1127,7 +1158,7 @@ button.row {
     background: color-mix(in srgb, var(--sidebar) 78%, transparent);
     backdrop-filter: blur(18px);
   }
-  .nav .brand { display: none; }
+  .nav .brand, .nav .brand-hit { display: none; }
   .nav button { width: 44px; min-height: 44px; border-radius: 999px; }
   .space-pills {
     display: flex;
