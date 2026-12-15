@@ -159,6 +159,7 @@ export default function App() {
   const todayTasks = activeItems(items).filter((item) => item.kind === 'task' && item.due === today && (spaceFilter === 'all' || item.spaceId === spaceFilter));
   const payAlerts = paymentAlerts(visibleItems, today);
   const [bellOpen, setBellOpen] = useState(false);
+  const [mixSeed, setMixSeed] = useState(1);
   const todayDone = todayTasks.filter((item) => item.done).length;
   useEffect(() => {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
@@ -376,7 +377,22 @@ export default function App() {
             />
           ) : null}
 
-          {atHome ? <Home spaces={spaces} items={items} onOpen={openSpace} /> : null}
+          {atHome ? (
+            <>
+              <div className="home-phone">
+                <Home spaces={spaces} items={items} onOpen={openSpace} />
+              </div>
+              <DeskBoard
+                spaces={spaces}
+                items={items}
+                today={today}
+                mixSeed={mixSeed}
+                onMix={() => setMixSeed((value) => value + 1)}
+                onOpenSpace={openSpace}
+                onOpenItem={setSelectedId}
+              />
+            </>
+          ) : null}
           {view === 'hoy' && inbox ? (
             <MailList items={inboxItems} today={today} selectedId={selectedId} onOpen={setSelectedId} onToggle={toggleDone} />
           ) : null}
@@ -464,6 +480,90 @@ export default function App() {
         />
       ) : null}
     </>
+  );
+}
+
+function shuffleItems(rows: Item[], seed: number): Item[] {
+  const copy = [...rows];
+  let state = seed || 1;
+  for (let index = copy.length - 1; index > 0; index -= 1) {
+    state = (state * 16807) % 2147483647;
+    const swap = state % (index + 1);
+    const current = copy[index];
+    copy[index] = copy[swap];
+    copy[swap] = current;
+  }
+  return copy;
+}
+
+function DeskBoard({
+  spaces,
+  items,
+  today,
+  mixSeed,
+  onMix,
+  onOpenSpace,
+  onOpenItem,
+}: {
+  spaces: ReturnType<typeof useSpaces>[0];
+  items: Item[];
+  today: string;
+  mixSeed: number;
+  onMix: () => void;
+  onOpenSpace: (id: SpaceId) => void;
+  onOpenItem: (id: string) => void;
+}) {
+  const pending = activeItems(items).filter((item) => (item.kind === 'task' || item.kind === 'payment') && !item.done);
+  const board = todayBoard(items, today);
+  const focus = [...board.overdue, ...board.today];
+  const mixed = shuffleItems(pending, mixSeed);
+  const spaceName = (id: string | null | undefined) => spaces.find((space) => space.id === id)?.name ?? '';
+  const spaceColor = (id: string | null | undefined) => spaces.find((space) => space.id === id)?.color;
+  return (
+    <section className="desk-board" aria-label="Panel de la computadora">
+      <div className="desk-col">
+        <h2>Carpetas</h2>
+        <div className="desk-folders">
+          {spaces.map((space) => {
+            const count = pending.filter((item) => item.kind === 'task' && item.spaceId === space.id).length;
+            return (
+              <button key={space.id} type="button" className="desk-folder" onClick={() => onOpenSpace(space.id)}>
+                <span className="space-dot" style={{ background: space.color }} />
+                <span>{space.name}</span>
+                <b>{count}</b>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div className="desk-col">
+        <h2>Para hoy</h2>
+        {focus.length === 0 ? <p className="lede">Nada vence hoy.</p> : focus.map((item) => (
+          <button key={item.id} type="button" className="desk-row" onClick={() => onOpenItem(item.id)}>
+            <span className="space-dot" style={{ background: spaceColor(item.spaceId) ?? 'transparent' }} />
+            <span className="desk-row-text">
+              <strong>{item.title}</strong>
+              <small>{item.due && item.due < today ? 'Atrasada' : 'Hoy'}{spaceName(item.spaceId) ? ` · ${spaceName(item.spaceId)}` : ''}</small>
+            </span>
+          </button>
+        ))}
+      </div>
+      <div className="desk-col">
+        <div className="desk-col-head">
+          <h2>Al azar</h2>
+          <button type="button" className="text-btn" onClick={onMix}>Mezclar</button>
+        </div>
+        {mixed.length === 0 ? <p className="lede">No hay pendientes escondidos.</p> : mixed.map((item) => (
+          <button key={item.id} type="button" className="desk-row" onClick={() => onOpenItem(item.id)}>
+            <span className="space-dot" style={{ background: spaceColor(item.spaceId) ?? 'transparent' }} />
+            <span className="desk-row-text">
+              <strong>{item.title}</strong>
+              <small>{spaceName(item.spaceId) || 'Sin carpeta'}{item.due ? ` · ${dueLabel(item.due, today)}` : ''}</small>
+            </span>
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }
 
